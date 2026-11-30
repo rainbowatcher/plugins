@@ -10,19 +10,22 @@
 magpie plugin add github:ropon/magpie-oneclaw
 ```
 
-需要一个带 `oneclaw-management.mjs` 的 OneClaw Desktop 构建。插件在 macOS 上会自动查找 `/Applications/OneClaw.app`。其他安装位置可在插件选项里设置 `oneclawResources` 为安装包的 Resources 目录。对于尚未包含管理入口的 OneClaw 安装包，可以使用带管理入口的 OneClaw 源码检出。
+安装支持 Magpie 管理的 OneClaw Desktop，打开一次，再进入 Magpie 的 **插件 → OneClaw**。插件会自动查找应用和其自带的运行环境，并读取当前系统用户的 OneClaw 默认数据。macOS 支持常用应用目录和系统已注册的应用，Windows 支持常用安装目录和 OneClaw 安装器登记的目录。
 
-源码检出需已安装 OneClaw 依赖。在 Magpie 的插件选项填写绝对路径：
+如果插件提示已找到 OneClaw 但需要更新，请换用包含 Magpie 管理入口的安装包。测试构建以是否包含该入口为准。
 
-```json
-{
-  "oneclawSource": "/path/to/OneClaw",
-  "nodeExecutable": "/path/to/node",
-  "profile": "/path/to/oneclaw-profile"
-}
+<details>
+<summary>开发者和特殊部署选项</summary>
+
+可用 Magpie CLI 设置高级选项。下例适用于依赖已安装的 OneClaw 源码检出，Node 需 22.19 或更新：
+
+```sh
+magpie plugin options github:ropon/magpie-oneclaw '{"oneclawSource":"/path/to/OneClaw","nodeExecutable":"/path/to/node","profile":"/path/to/oneclaw-profile"}'
 ```
 
-Node 需 22.19 或更新。省略 `profile` 时使用 OneClaw 默认 profile 或当前环境的 `ONECLAW_HOME`。服务默认绑定本机 3479，端口冲突时可用 `port` 调整。
+`oneclawResources` 可指定特殊安装包的 Resources 目录。`profile` 可切换数据目录，省略时按 OneClaw 的默认规则读取。服务默认绑定本机 3479，发生端口冲突时可用 `port` 调整。安装了固定版本的用户需要在命令中填写完整插件标识。
+
+</details>
 
 ## 在 Agent 页面接入 OneClaw
 
@@ -54,6 +57,8 @@ Agent 行选模型需要带 Magpie Agent 接入的 OneClaw Desktop 或非交互 
 - **模型**：添加或编辑自定义模型，设默认账号，从 Magpie 网关的模型目录选模型。模型配置和凭据由 OneClaw 保存。
 - **用量**：今天、最近 7 天、最近 30 天、全部和指定日期。也可以点每日用量图跳到当天。日期按 OneClaw 宿主的本地时区计算。
 - **会话**：按标题或项目路径搜索，浏览历史消息、工具名称和结果。会话里的「提示词详情」展示已保存的系统上下文、请求来源和变更摘要，用户原文在消息列表中。
+
+插件页跟随 Magpie 的浅色、深色和强调色。用量页打开时先显示可用的最近 7 天汇总，再读取 OneClaw 最新记录。写入 Magpie 本地缓存的只有汇总数字、模型统计和每日趋势；请求详情和会话正文仍从 OneClaw 读取。使用页面右上角的「刷新」可以重新读取当前范围。
 
 插件根据需要调用本地管理进程。已保存的用量和会话可以在 OneClaw Desktop 关闭时读取。启用 Magpie Web 页面访问时，能打开此插件页的已认证用户也可以访问该机器上选定的 OneClaw profile。
 
