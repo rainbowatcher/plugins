@@ -4,7 +4,7 @@
 
 **一个会拒绝的审美操作系统。** 它不出图、不写页面、不跑构建——它做两件执行 Skill 做不了的事：动手**之前**定方向，交付**之前**独立验收。不看实际成品，就不许说「好看」。
 
-[**首页 →**](https://greatbeing.github.io/Aesthetics-OS/) · [安装](#安装) · [三条红线](#三条红线) · [欧拉透镜](#欧拉透镜把数学变成美学信号) · [English](README.en.md)
+[![CI](https://github.com/Greatbeing/Aesthetics-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/Greatbeing/Aesthetics-OS/actions/workflows/ci.yml) [**首页 →**](https://greatbeing.github.io/Aesthetics-OS/) · [安装](#安装) · [三条红线](#三条红线) · [欧拉透镜](#欧拉透镜把数学变成美学信号) · [English](README.en.md)
 
 `视觉审计` `审美验收` `重设计` `视觉批评` `模板化` `方向被否定` `技术正确但不好看` `无证据宣布通过`
 
@@ -81,7 +81,7 @@ python scripts/aos.py evidence 成品.png --surface desktop   # 登记即测量
 python scripts/aos.py measure 新.png --compare 旧.png        # 判是否只换皮
 ```
 
-`measure --compare` 不判美丑，只判结构变化：同图自比输出「疑似只换皮」，真正改动才输出「画面确有变化」。两次被拒后交的成品若指纹几乎相同，`verdict` 拒绝——红线 2 从「自觉」变成「数值抓住」。
+`measure --compare` 不判美丑，只判结构变化：同图自比输出「疑似只换皮」，真正改动才输出「画面确有变化」。两次被拒后交的成品若指纹几乎相同，`verdict` 拒绝——红线 2 从「自觉」变成「数值抓住」。指纹之外另有 64 位 dHash 像素签名：色彩或角落微调动不了 9×8 亮度布局，仍会被拦回「换皮」。
 
 ### critique 判质量
 
@@ -167,8 +167,11 @@ Aesthetics-OS/
 ├── scripts/measure.py                    # 无参考形式指纹 13 项，--compare 判换皮
 ├── scripts/critique.py                   # 质量判据：鉴赏家协议，真实视觉执行
 ├── scripts/euler_lens.py                 # 欧拉五透镜：palette/hue/spectrum/pc/gabor/spiral
-├── scripts/test_aos.py                   # 核心回归（35 断言，重点测拒绝路径）
+├── scripts/dsh_bridge.py                 # DSH 插件 JSON 桥：22 工具，复用被测函数
+├── scripts/test_aos.py                   # 核心回归（39 断言，重点测拒绝路径）
 ├── scripts/test_euler_lens.py            # 欧拉透镜回归（18 断言）
+├── scripts/test_dsh_bridge.py            # DSH 桥回归（25 断言，仅标准库）
+├── scripts/test_surface_contract.py      # 三方工具清单一致性校验（7 断言，仅标准库）
 ├── scripts/mcp_server.py                 # MCP 服务器：21 工具 + 4 资源 + 闭环 prompt
 ├── scripts/delivery_gate.py              # 交付门禁：未过不许声称完成（exit 0/1）
 ├── scripts/test_mcp_server.py            # 真实 MCP 客户端端到端（13 断言）
@@ -201,6 +204,8 @@ python scripts/test_euler_lens.py    # 欧拉透镜（需 numpy + Pillow）
 python scripts/test_mcp_server.py    # MCP 端到端（需 mcp SDK）
 python scripts/test_dsh_bridge.py    # DSH 桥回归（仅标准库，25 断言）
 ```
+
+CI 除 Ubuntu 的 Python 3.9/3.12/3.14 矩阵外，另有一个独立的 Windows（windows-latest，仅 Python 3.12）`test-windows` job，专门拦截中文 Windows GBK 代码页下 `✅`/`⛔` 抛出 `UnicodeEncodeError` 的回归。
 
 ## 和其他 Skill 的分工
 
@@ -247,6 +252,7 @@ dsh plugin --profile web add github:Greatbeing/Aesthetics-OS
 - 审判是视觉模型的判断，不是客观真值；判得了构图/材质/克制/文化，判不了「市场会不会喜欢」。
 - 品味锚点是校准参照，不是美的定义，应由用户确认与修订。
 - 它抬高下限、把关上限，不创造美本身。把「欧拉赋能万物」当口号，恰恰是它要拦截的宽泛词套模板。
+- **门禁防忽视，不防欺骗。** 换皮拦截、audit 与交付门禁挡的是疏忽，不是恶意：judge 是自报字段，脚本无法证伪谎报，对抗性绕过不在目标内。
 
 ## License
 
