@@ -16,7 +16,13 @@
 | `acp` | 官方 `vibe-acp` 子进程（ACP + 本机 MCP 回桥） | 官方产品路径，计 **$300 Monthly Vibe 额度** |
 | `direct` | 插件自己，走 OpenAI Chat Completions | 2026-12-01 起，非 Mistral 产品的调用计 **$30 Platform API 额度** |
 
-三者暴露同一份 Vibe surface 模型表，并在用量卡里同时展示计划的两本账。插件确实会在自己返回的响应上标注 `x-magpie-engine: acp`\|`direct`，**但经 Magpie 网关调用时这个头会被网关重建丢弃**——客户端只看得到 `x-magpie-model` 与 `x-magpie-provider`。想确认某轮是谁付的钱，看 `app.log`：**该判据仅对使用 `auto` 引擎的 `/chat/completions` 对话请求有效**——最近一条 `engine auto: serving via direct (Platform API credits; reason=…)` 的 `info`（路线切换时新增一条）或 `engine auto: ... using Platform API credits` 的回落 `warn` 表示 **$30 Platform API 额度**；最近一条 `engine auto: serving via acp (Monthly Vibe)` 表示 `vibe-acp` 的 **$300 Vibe 池**。模型列表 / 探测等非对话请求不计费、也不参与该判断；显式配了 `engine: "direct"`/`"acp"` 也不会打 `engine auto:` 日志。`acp-unavailable` 时还会额外打一条一次性 `warn`；打开「输出 ACP 调试日志」（`acp_debug`）后，走 ACP 成功仍会多打一条 `engine auto: served by vibe-acp`。再配合用量卡两本账的增量即可交叉确认。
+三者暴露同一份 Vibe surface 模型表，并在用量卡里同时展示计划的两本账。插件会在自己返回的响应上标注 `x-magpie-engine: acp`\|`direct`，**但经 Magpie 网关调用时这个头会被重建丢弃**，客户端只看得到 `x-magpie-model` 与 `x-magpie-provider`。判断某轮谁付钱只能看 `app.log`（仅对 `auto` 引擎的 `/chat/completions` 对话请求有效；模型列表/探测不参与，显式 `engine: "direct"`/`"acp"` 也不打 `engine auto:` 日志），且按 API key 去重、线路切换时才新增一条：
+
+- `info: engine auto: serving via acp (Monthly Vibe)`：本轮走 `vibe-acp` 的 **$300 Vibe 池**。打开 `acp_debug` 后，一条 ACP 流成功读完还会补一条 `served by vibe-acp`，中途失败则不会。
+- `info: engine auto: serving via direct (Platform API credits; reason=…)` 或 `warn: engine auto: … using Platform API credits`：本轮走 **$30 Platform API 额度**。`acp-unavailable` 时另有一次 `warn`，提示可用 `options.vibeAcpPath` 指定 CLI。
+- `warn: acp stream failed route=acp phase=… elapsed=… bytes=… chunks=… firstChunkMs=… code=… kind=… fatal=…`：ACP 流中途断开（响应头已发出 200，客户端看到 mid-reply）；用它区分首字前/流中失败，以及 `upstream-disconnect`/`timeout`/`context-window` 等原因。调用方主动取消不会打这条。
+
+再配合用量卡两本账的增量即可交叉确认。
 
 Provider id：`mistral-vibe`，与 Magpie 内置的 `mistral` API key provider 相互独立。
 
@@ -71,6 +77,8 @@ vibe-acp --version
 
 `vibe-acp` 3.1.5 与 3.2.0 都受支持。3.2.0 把 `PromptResponse.usage` 改成单回合增量，插件按流式累计 `_meta` 记账并兼容两种口径，升级 CLI 后不需要改配置。
 
+不手动装也行：在 Magpie 里给这个 provider 点「安装」时，插件会先下载**钉死版本（v3.2.0）且逐个平台校验 SHA-256** 的官方 `vibe-acp` 构建，解包到插件自己的数据目录（`~/.magpie-mistral-pool/vibe-acp/...`，不写进系统 PATH），校验失败绝不落盘、绝不执行；下载失败才回退到 `uv tool install`。你自己用 `uv tool install` 装过、或用 `options.vibeAcpPath` 指定的副本**永远优先**，插件自装的那份只作最后兜底。
+
 在 `plugins.json` 里选择它：
 
 ```jsonc
@@ -108,6 +116,7 @@ vibe-acp --version
 | `sessionTtlMs` | 600000 | 会话空闲多久回收 |
 | `parkedTtlMs` | 1800000 | 等待客户端工具结果的最长时间；超过后回收子进程 |
 | `parkedEvictAfterMs` | 300000 | 槽位全满且没有空闲会话时，可淘汰等待超过该时长的最老工具会话 |
+| `orphanTurnMs` | 600000 | 客户端断开但取消未传导时，未结算 turn 若长时间没有任何流式进度（chunk、usage、工具事件）则回收；未产生首 token 的 turn 还会等到 `firstOutputMs + 60s`，避免抢在首字超时前误杀 |
 | `sweepIntervalMs` | 60000 | 会话回收扫描间隔 |
 | `sessionsDir` | 按 key 哈希派生 | ACP 会话存储基目录，实际存储根为 `<基目录>/<keyId>/sessions`（默认 `~/.magpie-mistral-pool/<keyId>/sessions`）；它决定系统提示词里的插件路径，运行期间保持稳定 |
 | `sessionRetentionDays` | 30 | 会话存储按 mtime 清理超过 N 天的历史条目（0 关闭） |
@@ -119,14 +128,14 @@ vibe-acp --version
 | `firstOutputMs` | 720000 | 首字节预算 |
 | `idleMs` | 300000 | 流式 chunk 之间的空闲预算 |
 | `includeApiSurface` | `false` | 是否放出 `codestral` / `ministral` / `pixtral`；也可在 Magpie 面板的 `Show API-surface models` 开关实时切换 |
-| `contextShaping` | `true` | `auto` / `acp` 向宿主公布 Vibe 压缩阈值减 16K 后的窗口；`direct` 始终用原始窗口，设 `false` 可整体回退 |
+| `contextShaping` | `true` | `auto` / `acp` 向宿主公布 Vibe 压缩阈值减 16K（小窗口按 10% 封顶）后的窗口；`direct` 始终用原始窗口，设 `false` 可整体回退 |
 
 等待工具结果的计时从工具调用交给客户端时开始，独立于 `sessionTtlMs`。
 优先淘汰空闲会话；没有空闲会话时，才回收超过宽限期的工具会话。
 工具可能运行超过 5 分钟时，可调大 `parkedEvictAfterMs`；超过 30 分钟时，也需调大 `parkedTtlMs`。
 晚到的工具结果会随历史重放到新子进程，无法保留原子进程的温热状态。
 
-`auto` / `acp` 报给宿主的上下文窗口是 `min(max_context_length, round(0.9 × max)) - 16384`：1M 模型显示约 927K，262K 模型显示约 220K。这样宿主会先于 Vibe 自己压缩，避免历史在子进程里静默丢失；`engine: "direct"` 仍报原始窗口。显示值变小是预期行为，不是 bug；遇到客户端异常可用 `contextShaping: false` 回退。
+`auto` / `acp` 报给宿主的上下文窗口是 `min(max_context_length, round(0.9 × max)) - min(16384, round(0.1 × max))`：1M 模型显示约 927K，262K 模型显示约 220K，16K 的小模型约 13K（固定减 16K 会把小窗口压成 1）。上游 `/v1/models` 的别名（如 `mistral-large-4`）按规范 id 的窗口计算。这样宿主会先于 Vibe 自己压缩，避免历史在子进程里静默丢失；`engine: "direct"` 仍报原始窗口。显示值变小是预期行为，不是 bug；遇到客户端异常可用 `contextShaping: false` 回退。
 
 环境变量：`VIBE_ACP_CMD` 覆盖 `vibe-acp` 命令；`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY` 参与下面的代理自动探测。
 
@@ -162,6 +171,8 @@ vibe-acp --version
 
 `whoami` 的读取以 console 的 origin 为根：基址末尾的 `/v1`（或 `/api/v1`）会先被剥掉再拼 `/api/vibe/whoami`，所以永远不会打到 `/v1/api/vibe/whoami`。
 
+登录地址会先校验再跳转：浏览器拿到的 `sign_in_url` 必须与 console **同源**，轮询地址必须落在 console 的 `/api` 路径下，否则直接拒登——避免把登录 token 送到第三方域。改 `options.consoleBase` 时同样按此规则校验。
+
 ## 计费：两本账
 
 用账号的 bearer key 读 `GET /billing/subscription` 与 `GET /billing/budget`：`vibe_budget` 显示为 **Monthly Vibe**，`api_budget` 显示为 **Platform API credits**。key 实际扣的那本账参与路由判定，另一本标 `aside`。
@@ -176,6 +187,8 @@ vibe-acp --version
 ## 模型
 
 优先用账号实时的 `GET /model-catalog?surface=vibe-code`，失败回落 `GET /models`，再回落内置的 Vibe surface 列表。Vibe（或身份未知）的 key 看不到 `codestral`、`ministral`、`pixtral`（它们走 API surface）；API key 只有在 `options.includeApiSurface: true` 时才看得到。
+
+从 v0.2.6 起，两个实时端点都失败时还会读一份 **Vibe CLI 自己缓存的模型目录**（`<VIBE_HOME>/model_catalog_cache.json`：按账号 map、30 天 TTL、按 id 去重）作为**最后兜底**。它只顶替静态表、绝不覆盖实时结果，命中时同样标 `fellBack`；缓存不存在、半写入或损坏都静默回退到静态表，不影响启动。
 
 ## 传输
 
@@ -270,6 +283,8 @@ REPLAY_OVERFLOW 拒收，与重放路径口径一致，不再静默截断。
 代理只解析一次（插件直连与子进程严格同源）、Windows `.cmd`/`.bat` 统一经 `ComSpec` 启动（含空格、`; , =` 等元字符与空参数的实参会整段加引号），
 计费单边失败只写诊断而不再误标 `signIn: "expired"`。
 
+从 v0.2.6 起：回环 MCP listener 对畸形请求目标（`//[`、`//%5B` 等会让 `new URL` 抛错的写法）不再崩宿主进程，一律回 400 并保持服务可用；没有 `vibe-acp` 时可自动下载钉版本官方构建（见「引擎 acp」，校验失败不落盘、不执行，已装副本优先）；登录 URL 增加同源/路径校验（见「登录」）；模型列表在两个实时端点都失败时多一层 Vibe 目录缓存兜底（见「模型」）。`magpie.maxConcurrency` 维持 4（桥内 `maxSessions` 已是 8），等真实多窗口宿主数据再决定是否对齐。
+
 ## 排错
 
 | 现象 | 处理 |
@@ -291,6 +306,7 @@ REPLAY_OVERFLOW 拒收，与重放路径口径一致，不再静默截断。
 - 不伪造 User-Agent、不模拟客户端指纹、不做多 key 轮换；多账号与轮换交给 Magpie 原生能力。
 - 出站请求头走白名单清洗，只保留必要字段，不透传宿主的杂项头。
 - 只读 `billing` / `whoami`，不在本地落额度缓存。
+- 回环 MCP listener 在鉴权之前先做 URL 解析，畸形请求目标会让 `new URL` 抛错；v0.2.6 起捕获并回 400，避免本机任意进程无需 Bearer 就能打崩宿主。
 - ACP 子进程的运行时临时目录（`VIBE_HOME` / runner）在退出、异常重置与下次启动时清理（Windows 走 `taskkill /T` 兜底，并清扫超过 24 h 的孤立目录）；会话存储根按 key 隔离在 `~/.magpie-mistral-pool/<keyId>/sessions`，只含 CLI 自身的会话记录、不含凭证，并按 `sessionRetentionDays` / `maxSavedSessions` 自动轮换。
 
 ## 测试
