@@ -12,7 +12,7 @@
     <a href="PUBLISHING.md">Publishing</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.2.17-3b5fe0?style=flat-square" alt="Version 0.2.17">
+    <img src="https://img.shields.io/badge/version-0.2.18-3b5fe0?style=flat-square" alt="Version 0.2.18">
     <img src="https://img.shields.io/badge/Go-1.26%2B%20·%20Zero%20CGO-00ADD8?style=flat-square" alt="Go Zero CGO">
     <img src="https://img.shields.io/badge/Magpie-%3E%3D0.1.1340-6366f1?style=flat-square" alt="Magpie >=0.1.1340">
     <img src="https://img.shields.io/badge/license-MIT-10b981?style=flat-square" alt="MIT License">
@@ -32,7 +32,7 @@ Every request goes strictly through your local Magpie gateway (`http://127.0.0.1
 - **Anti-sycophancy 3-phase debate engine** — Parallel blind opening prevents anchoring bias; anonymous cross-examination (`Participant A/B/C…`) enforces concrete critiques, calibrated confidence (`1–10`), and Borda peer ranking before Judge synthesis.
 - **Best-of-N opening drafts** — pass `--drafts 2` (or the MCP `drafts` field) to generate N blind openings per seat; the same seat picks its strongest draft with a one-line rationale, and every draft is kept for audit. Calls per seat become N+1, so this is opt-in for decisions worth the cost.
 - **Rubric-scored verdicts** — pass `--criteria "security=40,performance=30,maintainability=30"` (or the MCP `criteria` field); the judge must score every criterion 0–10 with a rationale, and the scores ship with the ledger, transcript, report, and ADR.
-- **Ed25519 verdict signatures** — `--sign-key` (or `MAGPIE_COUNCIL_SIGN_KEY`) signs the completed session; `magpie-council verify <id>` re-checks the canonical JSON and reports the key fingerprint. Sign after final claim sign-off; any later edit invalidates the signature instead of silently passing.
+- **Ed25519 verdict signatures** — `--sign-key` (or `MAGPIE_COUNCIL_SIGN_KEY`) signs the completed session; `magpie-council verify <id>` re-checks the canonical JSON and reports the key fingerprint. Pin the expected signer out of band with `--expect-fingerprint SHA256:...` (or `--expect-public-key`) so a rewritten `session.json` cannot swap in a different key. Sign after final claim sign-off; any later edit invalidates the signature instead of silently passing.
 - **Hard cost budget** — pass `--max-cost 0.25` (or MCP `max_cost_usd`) to cap a run in USD. Every paid call reserves a conservative upper bound before it starts; unpriced models are excluded from selection, and if the next call cannot be reserved the run stops and persists the partial session instead of overspending.
 - **Auditable decision ledger** — every claim carries verbatim evidence, verified against the named seat's statement and tagged with the earliest round that supports it. The judge marks adopt / revise / hold, a human can override any claim, and every decision/note is appended to an approval history with operator, timestamp, and source. The ledger is rendered into `transcript.md`, `report.html`, and the `claims` CLI.
 - **Unleash each model's full capacity** — Session ingestion scales to the **strongest** participating model's `context_window` (up to 160k runes in `deep` mode); only smaller-window seats get per-call 70%/30% head+tail smart slicing instead of dragging down the entire council.
@@ -53,6 +53,15 @@ Most "council" products give you a better answer and stop there. The hard part i
 | Human sign-off | — | — | — | **Adopt / revise / hold per claim, persisted beside the judge's call** |
 | Audit artifacts | — | — | Transcript | `session.json`, `transcript.md`, `report.html`, `claims` CLI |
 | Maintenance | Commercial | Commercial | Author states it is unmaintained | Active |
+
+### Other open-source councils
+
+| Project | Form | Strength | Gap vs Magpie Council |
+| --- | --- | --- | --- |
+| [hex/claude-council](https://github.com/hex/claude-council) (~975★) | Claude Code plugin + Claude Desktop extension | Fans one question out to several coding agents and providers, then shows their answers side by side; Codex specialists can work on their own branch (experimental) | Answers are compared, not audited: no per-claim evidence ledger, no adopt / revise / hold sign-off, no signed decision record |
+| [the-ai-counsel](https://github.com/jacob-bd/the-ai-counsel) (~167★) | Self-hosted web UI (FastAPI + React) | Council mode plus persona-advisor debate; bring your own API keys or OAuth | No evidence verification, approval history, or signed ADR export |
+
+Star counts are approximate, from a 2026-12-06 scan. Magpie Council ships as a local binary, MCP server, Magpie sidebar page, and `npx skills add` skill; there is no hosted mode.
 
 
 ## How It Works
@@ -195,6 +204,9 @@ magpie-council run --max-cost 0.25 --criteria "security=40,performance=30" \
 magpie-council keygen --out ~/.config/magpie-council/ed25519.key
 magpie-council run --sign-key ~/.config/magpie-council/ed25519.key "Review this design"
 magpie-council verify <session_id>
+
+# Pin the signer out of band (use the fingerprint printed by keygen)
+magpie-council verify <session_id> --expect-fingerprint SHA256:<fingerprint>
 ```
 
 ## MCP Tools & Presets
@@ -275,6 +287,7 @@ The native page plugin in [`magpie-plugin/`](magpie-plugin) follows Magpie's `ki
 
 - **Zero external telemetry or credential storage**: `magpie-council` registers no provider, stores no upstream API keys, and sends zero telemetry. All model inference goes exclusively through your configured Magpie gateway.
 - **Zero bridge reads**: `magpie-plugin/package.json` declares `"permissions": []` — the sandboxed page reads no private Magpie bridge data.
+- **Out-of-band signer pinning**: `verify` does not treat the public key embedded in a session as a trust root. Pass `--expect-fingerprint SHA256:...` (or `--expect-public-key`) to require the key you recorded separately; a rewritten `session.json` re-signed with another key fails with a fingerprint mismatch instead of passing.
 - **Hardened loopback UI service (`127.0.0.1`, default `3493` in the plugin / `3497` standalone)**:
   - Validates loopback `Host` headers (`127.0.0.1`, `localhost`, `::1`, `*.localhost`) to block DNS rebinding.
   - Guards every JSON API, SSE stream, and HTML report route with a 256-bit `X-Council-Token` (created atomically with `0600` permissions) embedded only in `GET /` with `Cache-Control: no-store` and no permissive CORS.
