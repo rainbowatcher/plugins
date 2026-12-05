@@ -1,6 +1,21 @@
 # magpie-compaction-breaker
 
+[English](README.en.md)
+
 在 magpie 网关上检测 **压缩抖动**（compaction thrashing）：同一个会话在没有足够新进展的情况下反复压缩上下文。
+
+## 为什么做这个
+
+压缩本身不是问题，连续压缩才是。magpie 的 [issue #2274](https://github.com/yetone/magpie/issues/2274) 记录过一次 Codex 远程压缩事故：6 小时压缩 1,169 次，平均间隔 18.2 秒，消耗 844 万 token，最后以 `502 compaction: the model wrote no summary` 结束。harness 看到的是“这一轮卡住了”，网关看到的是“同一个会话在反复请求摘要”。
+
+判断标准不是压缩了几次，而是压缩周期是否已经短于完成一个可验证动作的时间。完整定义、三个观测指标和止损步骤写在：
+
+- [刚压完又满了：上下文抖动的诊断与止损](https://blog.2501000.xyz/posts/context-compaction-thrashing/)（中文）
+- [Compaction Thrashing: When Your Agent Compacts More Often Than It Works](https://blog.2501000.xyz/posts/compaction-thrashing/)（English）
+
+这个仓库是那篇文章第十一节的参考实现。
+
+## 它怎么工作
 
 默认分两阶段处理：
 
@@ -17,6 +32,8 @@
 | --- | --- | --- |
 | magpie 网关插件 | 识别压缩提示词，计数，写 checkpoint；第 3 次警告，第 5 次返回一次 `409` | 压缩请求经过 magpie 时 |
 | Codex hooks | `PreCompact` 在压缩前拿到 `trigger`，用 usage ledger 判断低产出压缩：第一次警告，第二次且窗口内至少 3 次自动压缩时中止一次；`SessionStart` 和 `UserPromptSubmit` 负责把 checkpoint 指令真正送进模型上下文 | Codex 压缩前、压缩后，以及下一次用户消息 |
+
+![Compaction thrashing loop and the two-layer breaker](docs/assets/compaction-loop.svg)
 
 两层分开安装、分开生效。只装网关插件时，Codex 的 `enforce` 没有拦截点，会退化为事后观测；两层都装才会在 Codex 压缩前警告并中止。原因见 [工作原理](docs/how-it-works.md)。
 
@@ -81,6 +98,17 @@ bun bin/breaker.mjs doctor          # 版本、安装副本和 Codex hooks 自�
 所有查看命令都支持 `--json`。`events` 还支持 `--session`、`--since 7d` 和 `--limit`；
 完整参数见 [配置](docs/configuration.md#状态与-checkpoint)。
 
+## 看一次演示
+
+不需要安装 magpie 或启动 Codex。脚本会用真实的 `PreCompact` hook 和本地 usage API，
+跑完两次低产出压缩、一次警告、一次中止，并打印写出的 checkpoint：
+
+```bash
+bun scripts/demo.mjs
+```
+
+录屏分镜和更短的人工演示步骤见 [演示脚本](docs/demo.md)。
+
 ## 警告怎么送到模型
 
 `PreCompact` 的 `systemMessage` 只显示在界面上，不会进入模型上下文。真正让 agent 看到
@@ -107,6 +135,7 @@ checkpoint 要求的是另外两个注入点：
 | [RFC：离线 review 与外部 agent 分析接口](docs/rfc/0001-review-and-explain-interface.md) | 插件只导出证据、校验产物；LLM 由外部 agent 提供，不参与阻断判定 |
 | [配置](docs/configuration.md) | 模式、网关参数、Codex 环境变量、状态与 checkpoint、风险判断 |
 | [开发](docs/development.md) | 测试命令、覆盖范围、代码结构 |
+| [演示与录屏](docs/demo.md) | 可复现的终端演示、90 秒分镜和录制命令 |
 
 ## 风险
 
