@@ -8,10 +8,15 @@
 - [安全政策](<SECURITY.md>)：敏感信息处理与私密漏洞报告。
 
 - [优化设计与升级指南](<docs/OPTIMIZATION.md>)：问题背景、与参考项目的取舍、兼容边界、升级/回滚与本地验证。
-- [更新日志](<CHANGELOG.md>)：0.1.18 余额查询缓存、WAF 10 分钟退避冷却、Magpie 历史余额保留与恢复指引、0.1.17 Antigravity（`agy`）请求头预设、Gemini 专用隔离与自定义请求头面板、0.1.16 余额防超时、401 客户端拒接防误标与面板布局稳定化及更早历史版本的完整记录。
+- [更新日志](<CHANGELOG.md>)：0.1.19 Gemini Schema 数值归一化与瞬态错误防误判 413、0.1.18 余额查询缓存、WAF 10 分钟退避冷却、Magpie 历史余额保留与恢复指引、0.1.17 Antigravity（`agy`）请求头预设、Gemini 专用隔离与自定义请求头面板及更早历史版本的完整记录。
 - [本地签到说明](<LOCAL-CHECKIN.md>)：独立签到工具的使用与安全边界。
 
 > 仓库源码更新不等于 npm 发布或你的网关已升级。请按升级指南自行验证；不要把真实 Cookie、访问令牌、私有词表或抓包提交到仓库。
+
+### 0.1.19：Gemini Schema 数值归一化与瞬态错误防误判 413
+
+- **Gemini Native Schema 数值约束归一化**：在 [request.mjs](<request.mjs>) 新增 `normalizeGeminiSchemas()`，对 `POST .../models/*:generateContent` 与 `:streamGenerateContent` 的工具声明和 `responseSchema` 中的 proto3 字符串数字约束（如 `maxItems: "12"`、`minLength`、`minimum` 等及其 snake_case 变体）转为 JSON 数字，修复 Antigravity（`agy`）等客户端调用 `gemini-4-carbon` 时触发 HTTP 400 `value at properties.steps.maxItems must be a number`；跳过 `default` / `enum` / `example` / `const` 等数据关键字，无变化请求快速短路透传。
+- **瞬态错误正文隔离，防止被 Magpie 误转为 413**：在 [response.mjs](<response.mjs>) 中，当 429/500/502/503/504 瞬态错误的上游原文或 `code` 命中 Magpie 字节上限关键词（`BODY_CAP_WORDS`）时，将截断（256 字符）并 URL 编码的上游原文移至响应头 `x-agentrouter-upstream-error`，避免上游繁忙被宿主误改写为 413 `request_too_large` 并诱发 Codex 上下文压缩循环。
 
 ### 0.1.18：余额查询缓存、WAF 退避冷却、历史余额保留与恢复指引
 
@@ -29,13 +34,7 @@
 { "headerPreset": "codex", "geminiHeaderPreset": "agy", "customHeaders": "", "geminiCustomHeaders": "" }
 ```
 
-### 0.1.16：余额防超时、401 客户端拒接防误标与面板布局稳定化
-
-- **余额查询防超时（`context deadline exceeded`）**：[index.mjs](<index.mjs>) 新增独立余额预算（`USAGE_BUDGET_TIMEOUT = 15s`、单步 `6s`、日志聚合 `/api/log/self/stat` `4s`，低于 Magpie 20s 宿主超时上限）并全链路透传 `options?.signal`；存在 API Key 时 `spendOf()` 优先请求 `/v1/dashboard/billing/usage`（~250ms），失败或无 Key 时再回退 `/api/log/self/stat`。
-- **401 客户端拒接防误标过期与连锁切号**：[response.mjs](<response.mjs>) 在 64 KiB / 2s 边界内识别 `401 unauthorized client detected`，转为 HTTP `400` 并附带 `X-Magpie-Sign-In: kept`，防止关闭 `send-codex-headers` 或使用非白名单 `User-Agent` 时导致账号被误标过期（`lapsed`）及连锁切号；真实 `invalid_api_key` 等其他 401 原样透传。[index.mjs](<index.mjs>) 同步强化了 `send-codex-headers` 说明与 `modelsOf` 401 诊断提示。
-- **校验面板首屏稳定与样式优化**：[ui/model-guard.html](<ui/model-guard.html>) 与 [ui/model-guard.css](<ui/model-guard.css>) 默认以开启态绘制（消除首次高度跳变）、融合 `--magpie-card` 背景并收紧行距；若在旧版 Magpie 编辑页仍看到面板与「高级」重叠（上游 `#7570` 宿主 CSS 问题），请将 Magpie 升级至 `2026-12-02` 之后版本。
-
-> 更早版本（0.1.15 及以前）的改动日志已归档在 [CHANGELOG.md](<CHANGELOG.md>)。**本页安装与登录流程适用于 0.1.18**，下方命令固定该版本，安装前先查询 npm 官方 registry；源码版本号不等于已发布或你的网关已升级。
+> 更早版本（0.1.16 及以前）的改动日志已归档在 [CHANGELOG.md](<CHANGELOG.md>)。**本页安装与登录流程适用于 0.1.19**，下方命令固定该版本，安装前先查询 npm 官方 registry；源码版本号不等于已发布或你的网关已升级。
 
 ## 快速上手
 
@@ -49,19 +48,19 @@
 
 ```bash
 # 在有 Node.js / npm 的终端查询目标版本；确认可用后再安装
-npm view opencode-agentrouter-auth@0.1.18 version --registry=https://registry.npmjs.org
+npm view opencode-agentrouter-auth@0.1.19 version --registry=https://registry.npmjs.org
 
 # Docker：查询成功后安装，容器名按你的实际部署修改
-docker exec magpie magpie plugin add npm:opencode-agentrouter-auth@0.1.18
+docker exec magpie magpie plugin add npm:opencode-agentrouter-auth@0.1.19
 
 # 或者，本地 / 原生进程部署
-magpie plugin add npm:opencode-agentrouter-auth@0.1.18
+magpie plugin add npm:opencode-agentrouter-auth@0.1.19
 ```
 
 - Docker 与原生进程命令二选一。安装后用 `magpie plugin list --json`（Docker 中在命令前加 `docker exec magpie`）核对插件，再在面板检查 AgentRouter 的插件选项和登录状态。
 - 如果版本查询返回 `E404`，该版本在所查 registry 尚不可用；不要把源码版本号当成 npm 已发布证明，可改用下方源码安装。若仅宿主安装失败，可运行 `magpie plugin registry` 检查它实际使用的 registry；查询命令不会替你修改宿主设置。
 - 已用本地目录安装的用户，继续更新原目录即可；不要直接再添加一份 npm 插件。先备份并确认宿主如何关联插件路径、认证及选项，再决定是否迁移，避免重复注册或丢失原配置。
-- 固定 `@0.1.18` 便于复现；省略版本会让宿主选择版本，但并不等同于更新所有插件。`magpie plugin update` 则可能更新其他插件，不作为本插件的定点升级步骤。
+- 固定 `@0.1.19` 便于复现；省略版本会让宿主选择版本，但并不等同于更新所有插件。`magpie plugin update` 则可能更新其他插件，不作为本插件的定点升级步骤。
 - 已通过 npm 安装的用户，升级或降级前须确认当前宿主的**单包替换方式以及认证/选项保留行为**；未确认前暂停操作，不直接重复执行 `plugin add`。旧版本也须经 npm 查询确认存在，不能假设仓库旧版本都已发布。下方[升级/回滚指南](<docs/OPTIMIZATION.md#11-升级与回退>)针对本地包/目录备份，不是已验证的 npm 定点降级流程。
 
 #### Docker 源码安装
@@ -89,9 +88,9 @@ magpie plugin add /path/to/agentrouter-magpie-plugin
 
 ---
 
-### 2. 登录并绑定账号（0.1.18）
+### 2. 登录并绑定账号（0.1.19）
 
-以下流程适用于已加载 0.1.18 的宿主，沿用 0.1.8 的登录方式；0.1.7 及更早版本的菜单不同（0.1.7 的 LinuxDo 入口已在 0.1.8 移除）。新账号运行交互式登录命令（升级既有账号不要求重新登录）：
+以下流程适用于已加载 0.1.19 的宿主，沿用 0.1.8 的登录方式；0.1.7 及更早版本的菜单不同（0.1.7 的 LinuxDo 入口已在 0.1.8 移除）。新账号运行交互式登录命令（升级既有账号不要求重新登录）：
 ```bash
 docker exec -it magpie magpie plugin login agentrouter
 # 非 Docker 环境直接运行：magpie plugin login agentrouter
@@ -481,6 +480,22 @@ JSON 仅在 HTTP **200 / 400 / 429** 时检查副本，最多 **64 KiB / 2 秒**
 
 SSE 仍只观察首个有效内容或未知事件之前最多 **64 KiB / 15 秒** 的前缀。增量解析兼容混合换行、注释、多行 `data:` 与跨块 UTF-8；重复 `event:` 取最后一个值，只移除冒号后的一个可选空格。已知字段内出现未知数据形状时也立即结束诊断，透传原始字节并保留取消、背压及超时中的在途读取；不发送心跳、不缓存整段回答、不观察已经放行的后续事件。相关实现见 [response.mjs](<response.mjs>)。
 
+## 实际模型校验与长生成超时说明
+
+默认开启的**实际模型校验**（插件选项 `modelGuardEnabled`，默认 `true`，实现见 [model-guard.mjs](<model-guard.mjs>)）会在向上游发出请求后先完整接收并校验返回内容中的模型元数据，确认符合规则后才释放响应——**即使是 SSE 流式响应，也会等待上游整条回答结束**（单次读取上限 64 MiB / 10 分钟），再把响应头和正文交付给下游客户端。
+
+因此，当单次生成耗时较长时，下游客户端在等待 HTTP 响应头阶段就可能先触发自身超时。例如 Antigravity（`agy`）等待 HTTP 响应头的超时窗口约为 **60 秒**；在严格校验开启的状态下，若一条长生成超过该窗口，客户端可能在收到任何响应头之前就超时失败。
+
+- **受控复现参考（非生产修复）**：在使用真实 `agy` 客户端与隔离的 68 秒长流（返回完全相同字节）进行的受控复现中，开启严格实际模型校验时请求因等待响应头而超时；关闭校验后，客户端在发起请求后约 **0.9 秒**即收到正常文本输出。这仅用于确认完整暂存带来的响应头延迟，**不是生产修复，也不能证明 Neon 或其他模型在实际使用中不会再超时**。
+- **不要把所有超时都归因于此**：上游首字响应慢、网络抖动、网关负载、限流或其他客户端/代理超时同样会造成超时，排查时仍应结合实际耗时、状态码和日志判断。
+
+### 开关位置与全局影响
+
+- **图形面板**：在 Magpie 的 **AgentRouter 编辑页 →「实际模型校验」面板**（[ui/model-guard.html](<ui/model-guard.html>)）中切换 **「校验实际返回模型」**，点击 **「保存设置」** 后在下一次请求生效。
+- **插件 JSON 选项**（无面板宿主，位于 **插件 → 已安装 → AgentRouter → 选项**）：修改 `modelGuardEnabled`（如 `{ "modelGuardEnabled": false }`），保存时请保留其他既有插件选项。
+
+> **重要权衡（切勿无条件关闭）**：`modelGuardEnabled` 是**插件级全局开关**，作用于接入本 AgentRouter 插件实例的所有客户端与模型，目前不支持按单个客户端或模型单独关闭。关闭它确实可以恢复流式响应的及时透传，但也会**同时停止对其他所有客户端拦截并丢弃错配模型的回答与工具调用**（同时不再触发错配重试与错配提醒）。请仅在确认超时源于长生成等待完整校验、并明确接受上述全局取舍时再关闭；若仍需要防范错配模型回答或工具调用，请保持开启。
+
 ## API Key 保存与故障恢复（0.1.8）
 
 API Key 方式保留宿主原生的一个 key 输入框，插件仅询问站点。当前宿主不会把原生 key 传给 API `authorize`，因此不做保存前联网验证，不读取不存在的 `inputs.key`，也不增加第二个 key 字段或 verified 状态。
@@ -657,3 +672,4 @@ npm run test:headers        # 需要 Python 3；仅执行维护脚本的 Python 
 | 某模型 `503 … 无可用渠道` | 面板列的是 models.dev 目录里已下架的模型 | 见「模型列表从哪来」，用站点真实列表或关掉该模型 |
 | 模型列表比预期少 | provider 编辑器里只选中了部分模型 | `magpie provider models agentrouter` 看 `pickedFrom`，在编辑器里勾选 |
 | 余额显示旧值 | magpie 在读取失败时保留上次成功的读数（`asOf`） | 看 `asOf` 时间；这不是刚查到的余额 |
+| 长生成在收到首字前超时（如 `agy` 约 60 秒无响应头超时） | 默认开启的 `modelGuardEnabled` 严格实际模型校验会等待整条 SSE 响应结束后才释放响应头（并非所有超时都源于此，也可能由上游延迟或网络问题引起） | 见「[实际模型校验与长生成超时说明](<#实际模型校验与长生成超时说明>)」；勿无条件关闭，关闭该插件级全局开关会同时停用对所有客户端的错配模型回答与工具调用拦截 |
