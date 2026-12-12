@@ -100,6 +100,7 @@ vibe-acp --version
 | `sessionsDir` | 按 key 哈希派生 | ACP 会话存储基目录，实际存储根为 `<基目录>/<keyId>/sessions`（默认 `~/.magpie-mistral-pool/<keyId>/sessions`）；它决定系统提示词里的插件路径，运行期间保持稳定 |
 | `firstOutputMs` | 720000 | 首字节预算 |
 | `idleMs` | 300000 | 流式 chunk 之间的空闲预算 |
+| `maxReplayBytes` | 按上下文缩放（256k→1 MiB，1M→4 MiB） | ACP 重放与增量提示的字节预算上限 |
 | `includeApiSurface` | `false` | 是否放出 `codestral` / `ministral` / `pixtral` |
 
 环境变量：`VIBE_ACP_CMD` 覆盖 `vibe-acp` 命令；`MISTRAL_VIBE_UA` 覆盖 OAuth 登录与 `whoami` 的 User-Agent（默认 `mistral-client-python/Mistral-Vibe/3.1.3`）；`MISTRAL_VIBE_POLL_MS` 覆盖登录轮询间隔；`MISTRAL_VIBE_API_BASE` / `MISTRAL_VIBE_CONSOLE_API` 覆盖 API/Console 基址；`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY` 参与代理自动探测。
@@ -193,7 +194,7 @@ REPLAY_OVERFLOW 拒收，与重放路径口径一致，不再静默截断。
 | `/billing/budget` 403 | 缺少组织用量权限时的预期行为，卡片只显示套餐 |
 | 429 | 走 Magpie 自己的重试语义，插件不发明冷却 |
 | 499 / 会话中断 | 客户端主动取消或其自身超时（网关日志里多数 <200ms 撤回，上游看不到原因）；v0.1.3 起不再杀 ACP 子进程，重试在温热会话上续跑 |
-| 413 REPLAY_OVERFLOW | 客户端压缩后的历史超过 1 MiB 重放预算，或增量路径单条消息放不进 1 MiB 提示预算；在客户端侧进一步精简后重试，子进程与缓存保持热态 |
+| 413 REPLAY_OVERFLOW | 重放历史或增量单条消息超过当前模型的字节预算（256k 模型默认 1 MiB，1M 模型默认 4 MiB，可用 `maxReplayBytes` 调大）；在客户端侧进一步精简后重试，子进程与缓存保持热态 |
 | 超时 | 调大 `firstOutputMs` / `idleMs`；首字节前超时是 `TRANSPORT_TIMEOUT_FIRST_OUTPUT`，流卡住是 `TRANSPORT_TIMEOUT_IDLE`；也要确认代理可达 |
 | 代理没生效 | 先看日志里的 `proxy: <source> <url>`，只有 `option` / `environment` / `windows` 才算命中；只配了 PAC 的系统代理不解析，会按直连处理，不确定就直接填 `proxyUrl`。Node 下还需要装 `undici` |
 | 面板还是旧额度 | GUI 缓存，重开设置页或重启 Magpie 插件宿主 |
