@@ -4,12 +4,12 @@
 
 ## 快速安装
 
-- **网页一键安装（推荐）**：[打开 Magpie 插件详情页](https://usemagpie.ai/p/github/SumFlux/magpie-genshinsekai)
-- **客户端协议直达**：`magpie://plugin?name=github:SumFlux/magpie-genshinsekai`
+- **网页一键安装（推荐）**：[打开 Magpie 插件详情页](https://usemagpie.ai/p/github/genshinsekai/magpie-plugin)
+- **客户端协议直达**：`magpie://plugin?name=github:genshinsekai/magpie-plugin`
 - **命令行安装**：
 
 ```sh
-magpie plugin add github:SumFlux/magpie-genshinsekai
+magpie plugin add github:genshinsekai/magpie-plugin
 ```
 
 添加后在 Magpie 中登录供应商 `genshinsekai`（元深 API），即可在所有 Agent 中以 `genshinsekai/<model>` 使用已授权模型：
