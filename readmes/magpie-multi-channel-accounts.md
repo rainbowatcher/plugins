@@ -26,7 +26,11 @@ whether the browser profile has been used, what the Magpie gateway says about th
 
 ## Install
 
-From GitHub:
+```sh
+magpie plugin add magpie-multi-channel-accounts
+```
+
+or from GitHub:
 
 ```sh
 magpie plugin add github:lj100886/magpie-multi-channel-accounts
@@ -39,7 +43,7 @@ magpie plugin add D:\path\to\magpie-multi-channel
 ```
 
 Then Magpie → Plugins → Pages → **Multi-Channel Accounts**（中文标签：**多渠道账号助手**）.
-The repository carries the `magpie-plugin` topic, so Magpie → Plugins → Discover also lists it
+The repository also carries the `magpie-plugin` topic, so Magpie → Plugins → Discover lists it
 under *Unofficial, on GitHub*.
 
 ## How it works
