@@ -1,8 +1,9 @@
 # Swarm（magpie-swarm）
 
 **Swarm（蜂群）** 是把 **Swarm 多模型工作流**装进 Magpie 的供应商插件：
-只有一个固定调用 id `swarm/swarm`（provider `swarm` + 唯一工作流 `swarm`），
-一组 Coordinator+Worker 组合，模式即身份。
+调用 id 由模型组合派生：`swarm/<模型组合短名>`（provider `swarm` + 唯一工作流 `swarm`），
+例如 `swarm/kimi-k3+flash`（显示名 `Swarm · kimi-k3+flash`）——一眼看出是哪组模型；
+可以并存多个不同模型的组合，各自一个调用 id。
 它是 Google Antigravity「蜂群模式」的移植——协调者把任务拆给多个命名工人并行执行、
 通过共享看板协调、再由独立验收者检查。请求进入 Magpie 后插件在本进程内完成编排，
 借用客户端原生工具执行读写与 shell，最后自己产出 Anthropic Messages 响应
@@ -10,7 +11,7 @@
 
 **第一次用？先看下面的「新手入门」一节。**
 
-- 版本：`0.27.1`（对外名称 **Swarm（蜂群）**；仓库/包名 `magpie-swarm`、provider id
+- 版本：`0.30.1`（对外名称 **Swarm（蜂群）**；仓库/包名 `magpie-swarm`、provider id
   `swarm`、模型前缀 `swarm/*`；0.26.0 起只保留 Swarm 一个模式，Fusion 与 Advisor
   已移除；0.23.0 起配置只保存在 Magpie 的 Swarm 插件选项里，旧
   `~/.magpie-fusion/pairs.json` 与旧选项键不再读取——断代声明见下；0.27.0 起数据
@@ -23,7 +24,7 @@
 
 **Swarm 是什么？** 它是 Magpie 的一个「供应商插件」。装上并配置好之后，你的客户端模型列表里会多出一个可以像普通模型一样选择的名字：
 
-- `swarm/swarm`
+- `swarm/<模型组合>`，例如 `swarm/kimi-k3+flash`（显示名 `Swarm · kimi-k3+flash`）——调用 id 由面板里配的协调者/工人模型短名自动组成
 
 它不是一个新模型，而是一种**多模型协作方式**——**Swarm（蜂群）工作流**，移植自 Google Antigravity 的蜂群模式。选它，就是让一组模型分工协作来回答你：背后用哪两个模型、怎么分工，是在 Magpie 的 Swarm 面板里由你配置的。
 
@@ -42,7 +43,7 @@
 ### 该不该用？（30 秒决策）
 
 1. 只是问个问题 / 改一两行 / 一件紧耦合的小事 → **别用 Swarm**，直接选你平时用的普通模型。
-2. 任务能拆成几块相对独立的活，想并行推进 + 独立验收 → `swarm/swarm`。
+2. 任务能拆成几块相对独立的活，想并行推进 + 独立验收 → `swarm/<模型组合>`（如 `swarm/kimi-k3+flash`）。
 3. 拿不准任务能不能拆 → 先用普通模型；确认能拆成互不重叠的子任务再上 Swarm。
 
 ### 怎么调用（5 步）
@@ -53,7 +54,7 @@
 2. **登录一次**：`magpie plugin login swarm`；或在 Magpie UI 里点 Swarm → 使用「本机 Swarm（无需密钥）」。
 3. **重启 Magpie 一次**（仅首次安装需要）。
 4. **配置 Swarm**：打开 Magpie 里的 Swarm 面板（供应商编辑页）。只有一列 Swarm：选好 Coordinator（Lead 槽）与 Worker 模型（两者可以选同一个，显示 〃 表示跟随），按需调 `maxWorkers` 等选项，然后点列头的「应用」。**只有已配置且已启用的模式才会注册到模型列表。**
-5. **开始调用**：在客户端（接 Magpie）的模型选择器里选 `swarm/swarm`，然后像平时一样发消息；或者直接调 Magpie 的接口，`model` 字段填 `swarm/swarm`：
+5. **开始调用**：在客户端（接 Magpie）的模型选择器里选 `swarm/<模型组合>`（调用 id 由面板里选好的 Coordinator/Worker 模型短名自动拼出，如 `swarm/kimi-k3+flash`，显示名 `Swarm · kimi-k3+flash`），然后像平时一样发消息；或者直接调 Magpie 的接口，`model` 字段填这个调用 id：
    - Anthropic Messages：`POST http://127.0.0.1:3425/v1/messages`
    - OpenAI Chat 兼容：`POST http://127.0.0.1:3425/v1/chat/completions`
    - OpenAI Responses：`POST http://127.0.0.1:3425/v1/responses`
@@ -65,13 +66,13 @@
 ### 常见问题（小白版）
 
 **Q：这是一个新模型吗？**
-A：不是。它是一个「工作流」的固定调用 id。真正调用哪个 AI 模型，是你在 Swarm 面板里配的 Coordinator / Worker。
+A：不是。它是 Swarm 工作流的调用 id，由你在面板里配的 Coordinator / Worker 模型短名自动组合而成（如 `swarm/kimi-k3+flash`）——调用 id 本身就标明了是哪组模型。
 
-**Q：为什么模型列表里看不到 `swarm/swarm`？**
-A：只有「已配置且已启用」的模式才会被注册。去 Magpie 里打开 Swarm 面板，选好 Coordinator 与 Worker，点列头「应用」。
+**Q：为什么模型列表里看不到 `swarm/<模型组合>`？**
+A：调用 id 是按模型组合算出来的：去 Magpie 里打开 Swarm 面板，选好 Coordinator 与 Worker 并点列头「应用」，这个组合的调用 id（显示名 `Swarm · 模型短名`）才会注册进模型列表。
 
-**Q：选了 `swarm/swarm` 报 400（`swarm_mode_not_configured`）？**
-A：这个模式还没配置，或已被停用。回面板配置并启用后再试。Swarm 只有 `swarm/swarm` 一个合法调用 id，旧的 `weave/fusion`、`weave/advisor` 与自定义 id 都不再认。
+**Q：调用报 400（`swarm_mode_not_configured`）？**
+A：这个调用 id 不是已配置且启用的组合（0.28.0 起旧的固定 id `swarm/swarm` 也已废弃）。报错里会列出当前已配置的调用 id，照着选；或回面板检查组合是否已配置并启用。
 
 **Q：Coordinator 和 Worker 可以选同一个模型吗？**
 A：可以。Worker 与 Coordinator 相同时是「跟随」，面板里显示 〃。
@@ -86,7 +87,7 @@ A：插件本身不联网、没有遥测；所有模型调用都走本机 Magpie
 A：只要客户端能连 Magpie 就能用。原生支持 Anthropic Messages（默认）、OpenAI Chat Completions 兼容、OpenAI Responses（`/v1/responses`）。读写文件、跑命令这些工具是借用你客户端的原生工具执行的，Swarm 插件自己不执行命令。
 
 **Q：支持图片吗？**
-A：`swarm/swarm` 是否收图，完全看你在面板里为 Swarm 配的 **Coordinator** 是否收图（0.26.1 起）。公开的 http(s) 图片 URL 与 base64 `data:` 图片会转给 Coordinator；本机/私网/保留地址只会变成占位文字、不转发。Coordinator 是纯文本模型时，`swarm/swarm` 也声明为纯文本——Magpie 会在网关层直接拒图，别再给纯文本模型发图。图片不会转给工人。
+A：一个调用 id 是否收图，完全看你在面板里为该组合配的 **Coordinator** 是否收图（0.26.1 起）。公开的 http(s) 图片 URL 与 base64 `data:` 图片会转给 Coordinator；本机/私网/保留地址只会变成占位文字、不转发。Coordinator 是纯文本模型时，该调用 id 也声明为纯文本——Magpie 会在网关层直接拒图，别再给纯文本模型发图。图片不会转给工人。
 
 **Q：配置保存在哪？**
 A：只保存在 Magpie 的 Swarm 插件选项 `options.pairs` 里（0.23.0 起）。旧版的 `~/.magpie-fusion/pairs.json` 与旧选项键都不再读取——升级后请在面板里重选一次。
@@ -164,7 +165,7 @@ magpie plugin login swarm
 也可以在 Magpie 的 **插件 → 发现 → Unofficial, on GitHub** 里找到它直接安装
 （仓库带 `magpie-plugin` topic）。安装后在 Swarm 面板
 配置并启用后，`curl http://127.0.0.1:3425/v1/models | grep swarm` 应出现
-`"id":"swarm/swarm"`（只有这一个调用 id；只有已配置且已启用的模式才注册）。
+`"id":"swarm/<模型组合>"`（如 `swarm/kimi-k3+flash`；只有已配置且已启用的组合才注册，调用 id 由模型组合短名自动派生）。
 详细配置、面板与限制见
 [gateway/plugin/README.md](gateway/plugin/README.md)。
 
@@ -184,12 +185,12 @@ magpie plugin login swarm
 `:<effort>` / `[1m]` 后缀），或 Magpie 路由组裸名/id（如 `opus-anywhere` /
 `Opus anywhere`），并按模式复用为两个模型槽。
 
-面板写出的规范形状（`id` 恒等于模式；示例为合成数据）：
+面板写出的规范形状（调用 id 不存盘——由 lead/worker 模型短名自动派生；示例为合成数据）：
 
 ```json
 {
   "pairs": [
-    { "id": "swarm", "lead": "dumate/kimi-k31", "worker": "workbuddy/hy4flash",
+    { "lead": "dumate/kimi-k31", "worker": "workbuddy/hy4flash",
       "workflowOptions": { "maxWorkers": 3, "verifierModel": "dumate/kimi-k31" } }
   ]
 }
@@ -197,16 +198,16 @@ magpie plugin login swarm
 
 | 字段 | 含义 |
 | --- | --- |
-| `id` | 恒等于模式名（`swarm`），用户不可编辑 |
+| `id` | 已废弃：调用 id 由 `lead`/`worker` 模型短名自动派生（如 `dumate/kimi-k31` + `workbuddy/hy4flash` → `kimi-k31+hy4flash`），选项行里若带 `id` 会被忽略 |
 | `lead` | Coordinator 模型（必填非空） |
 | `worker` | 默认命名工人模型（必填非空；与 `lead` 相同即「跟随」，面板读回显示 〃） |
 | `enabled` | 仅停用时写 `false`；缺省 = 启用 |
 | `workflow` | 模式；缺省/空 = `swarm`，等于默认值时省略不写 |
 | `workflowOptions` | 取 Swarm 已知字段并钳制，未知字段忽略并记日志；见「Swarm 工作流」表 |
 
-- 引擎与面板共享同一条承认规则（`strictSwarmFilter`）：只有 `id === workflow`
-  （`swarm`）的行才服务与显示，其余（手改的 `auto`、id/workflow 不符、未知 id）
-  被丢弃并记一行日志。
+- 引擎与面板共享同一条承认规则（`strictSwarmFilter`）：`workflow` 必须是 `swarm`
+  （缺省按 `swarm`）的组合行才服务与显示；多条组合可并存，同模型组合同一派生
+  调用 id 去重（首个生效）。workflow 不为 `swarm` 的行被丢弃并记一行日志。
 - 0.22 的组合级策略字段（timeouts/steps/cooldown/budget/tools/`clientLabel`/
   `contextLimit`/`outputLimit`/`leadFallbacks`）已改回内置常量（0.26.2 起
   steps/cooldown/context-budget 三个常量连同其 Fusion 车道已删除，仅余
@@ -214,15 +215,21 @@ magpie plugin login swarm
 - `workflowOptions.verifierModel` 若非空必须是可路由模型引用且不能指向 `swarm` 自身（旧 `weave`/`fusion` 同样按自环拒绝）。
 - 工作流与归一化后的选项进入引擎缓存签名：改动下一条请求即按新配置重建引擎，在途
   请求继续用旧引擎直到响应结束。
-- 模型显示名按工作流前缀计算：`Swarm · lead+worker`（两角色同模型时折叠为
-  `Swarm · lead`）；只有已配置且已启用的模式才注册模型。
+- 调用 id = `swarm/` + 组合短名：`lead` 与 `worker` 的模型短名（`provider/` 之后的部分）
+  以 `+` 连接，两角色同模型时只留 lead；显示名 `Swarm · <同一短名>`。例：
+  `kiro/kimi-k3` + `qwenwork/flash` → 调用 id `swarm/kimi-k3+flash`、显示名
+  `Swarm · kimi-k3+flash`；只有已配置且已启用的组合才注册模型。
 
-**用法（Swarm 面板，供应商编辑页）**：单列 Swarm 台账——点格子选模型（全页一个游动
-原生 `<select>`；模型目录未生成时格子变文本框，可直接手填 `provider/model` 或路由组
-名）、列头「应用」保存（保存会自动重载插件与模型列表，在途请求会跑完；「还原」放弃
-草稿）、点调用 id 复制、状态列选「停用」保留配置但注销调用 id、「清空」两步确认
-移除该模式（清空最后一个已配置模式会被拒绝并说明原因）。空配置表 = 未配置，面板
-永不写出。
+**用法（Swarm 面板，供应商编辑页）**：顶部「组合」条列出所有已配置组合（每枚 chip
+的标签是派生调用 id 的后缀，如 `swarm/kimi-k3+flash` 的后半段，当前编辑的那枚高亮，
+title 为完整调用 id）；点 chip 切换正在编辑的组合，点「＋ 新建组合」进入一条空组合
+草稿（选好协调者/工人后点「应用」即追加进 options.pairs），状态列「清空」两步确认
+移除当前组合（只剩最后一个组合时拒绝并说明原因）。下面的单列台账编辑当前选中的
+组合——点格子选模型（全页一个游动原生 `<select>`；模型目录未生成时格子变文本框，
+可直接手填 `provider/model` 或路由组名）、列头「应用」保存（保存会自动重载插件与
+模型列表，在途请求会跑完；「还原」放弃草稿）、点调用 id 复制、状态列选「停用」保留
+配置但注销调用 id。有未应用改动时切换/新建会先提示「应用」或「还原」，不静默丢草稿。
+空配置表 = 未配置，面板永不写出。
 
 **配对建议**（角色槽就是成本路由旋钮：工人槽配更快更便宜的模型最省钱）：
 Swarm = 擅长拆解与仲裁的 Coordinator + 能独立执行切片的工人（验证者建议配与工人
@@ -267,6 +274,22 @@ magpie-swarm/
 node --test test/*.test.mjs                         # 引擎/工作流层
 cd gateway/plugin && node --test test/*.test.mjs    # 插件层
 ```
+
+0.30.1 实测（2026-12-23）：面板前端优化（深色/暗壁纸对比度与 P5 真实宿主卡面、provider
+门禁前置与外来台账隐藏、反馈位置与冲突文案收敛、准入/清空/重复 id/字符串/429 边界、
+焦点环与 :has 降级、屏幕阅读器语义与 IA/band 锚点、草稿标签/重载选择/字号与防呆）后
+四门禁全绿——引擎/工作流层 `304/304`、插件层 `212/212`、视觉 `50/50`、`git diff --check` 干净。
+
+0.30.0 实测（2026-12-23）：面板前端重新设计（分区台账视觉重设计 + 写路径加固 + 新增
+panel-parity / panel-write 门禁 + 429 正则收窄与 fmtWhen 修复）后四门禁全绿——引擎/工作流层
+`304/304`、插件层 `191/191`、视觉 `46/46`、`git diff --check` 干净。
+
+0.29.0 实测（2026-12-23）：面板补多组合管理条（组合 chip 切换 / ＋ 新建组合 / 清空移除，
+新增 panel-combos 4 条与 s-multi 视觉 2 张）后四门禁全绿——引擎/工作流层 `304/304`、
+插件层 `163/163`、视觉 `42/42`、`git diff --check` 干净。
+
+0.28.0 实测（2026-12-23）：调用 id 改为模型组合派生 + 多组合并存后四门禁全绿——
+引擎/工作流层 `304/304`、插件层 `159/159`、视觉 `40/40`、`git diff --check` 干净。
 
 0.27.1 实测（2026-12-23）：六项修复/收紧（spawn checks 前置校验、verifier pass 不变量、
 finish requirements 聚合拒绝、read_state 载荷补全与描述如实、lead 退化 failover、截断摘要
@@ -340,6 +363,106 @@ Responses JSON/SSE、多段上游文本合并、工具往返、流式工具调�
 均为 0 行。
 
 ## 版本记录（更新日志）
+
+### 0.30.1 面板前端优化：对比度修复、provider 门禁前置与交互防呆（2026-12-23）
+
+- **P0 对比度与真实宿主卡面**：深色与暗壁纸下次级文字回落到 `fg-2`（`--sec`），亮壁纸
+  的 accent 向 `fg` 混合以过 4.5:1；视觉 P5 改为按 `color(srgb)`/`rgba` 逐层 alpha 合成
+  计算有效背景，并新增 `HOST-GROUND` 校验宿主卡面不是 `#121212` 且 iframe 透明、
+  color-scheme 与夹具一致。
+- **provider 门禁前置**：握手失败或外来 provider 时只留两行说明，整个台账、说明与回执
+  隐藏，台账控件不可用；正常 provider 确认后才渲染台账。
+- **反馈与冲突收敛**：状态/提示移到操作点附近（台账下方、说明之前）；状态格恒带
+  「状态」小标；冲突只由 banner 承载（单一文案、单一「重新加载（会放弃草稿）」入口），
+  status 清空不重复；保存中隐藏重新加载按钮。
+- **不可应用/清空闭环**：准入拒绝（撞号、超长、非法/非字符串 id、自环）与「最后一个
+  组合」清空都给出 must 备注与原因；最后组合的确认行预警并提示改用停用；未保存组合的
+  「清空」选项禁用并说明；空态与无模型清单给出可点击提示；加载中禁用复制。
+- **写路径边界**：存量重复派生 id 的第二行可按保存内容/序号定位并编辑、清空；新鲜快照
+  撞号与仅剩坏行的空表守卫拒写；`sameValue` 键序无关；undo 重置 cleared/clearArm/
+  conflict/status；非字符串 lead/worker/verifierModel 拒写；429 只在带限速措辞时判为
+  限速（裸 429 不误报）。
+- **交互与可访问性**：`typer` 补 `:focus-visible`；`:has()` 降级为 `.focused` 类焦点环
+  （聚焦加类、失焦移除）；typer Enter/Space/F2 打开、Enter 提交、Escape 还原、blur
+  提交且「应用」节点常驻；分区标题改为 `role=heading`、band 加 `scope=row`、section
+  补 `aria-label`；草稿 chip 标签随草稿并带 dirty 圆点、待新建态隐藏「新建组合」；
+  冲突重载后按派生 id 恢复选中；清空后保留「调用 id 已移除」备注。
+- **视觉与测试**：新增 `s-off`、`s-cleared` 夹具（视觉 46→50 张）与 `FOREIGN-ONLY` /
+  `LAST-COMBO` / `TYPER-BAD` / `HOST-GROUND` 断言，P4 命中停用/清空划线，P7 等待加载
+  骨架并稳定 frame 高度；插件层 191→212（+21 条）。
+- **验证**：门禁 root 304 / plugin 212 / visual 50/50 / diff-check 全绿。
+
+### 0.30.0 面板前端重新设计：分区台账、写路径加固与机械对拍门禁（2026-12-23）
+
+- **分区台账**：单列台账重组为五个分区——组合管理 / 当前组合 / 选项与状态 /
+  最近一次运行 / 说明，每区带小标题与右侧摘要；台账与回执装进 `.card` 卡片，
+  台账内新增「角色」「选项与状态」两条分区分隔带，状态格补上「状态」小标；
+  说明区用用户语言写清调用 id 派生规则、〃 语义、停用与清空的区别、永不写空表、
+  保存会重载插件。补上 `.hd` 的 `:focus-visible` 焦点环（原先缺），窄屏 <400px
+  与宽屏 ≥600px 两档重排间距与字号。加载态几何与就绪态一致（0 位移），无横向
+  溢出、无裁切，四档主题对比度全过。
+- **清空改为可见确认按钮**：状态下拉仍是三个选项（文案不再改写，第三项恒为
+  「清空（移除这个模式）」）；选「清空」只进入待确认态（不暂存、不出「应用」），
+  台账内出现可见的「确认清空（移除这个模式）」与「取消」两个 24px 按钮，点确认
+  才暂存整列划线，取消或改选其它词即复原。
+- **写路径加固**：「应用」先 `await options.get` 取新鲜快照再重建 `pairs`（不再
+  用加载期快照，不吞宿主并发新增的行）；目标行按保存态派生 id 定位，绝不用跨
+  get 的对象引用；同组合在别处被改或删 → 拒写（不触发 `options.set`）、草稿保留，
+  status 与 banner 都给出「重新加载（会放弃草稿）」入口；其它行（其它 swarm 行与
+  非 swarm 行）原样带过；空表守卫改为「结果 swarm 行数 === 0 即拒」；新建组合走
+  显式 append 分支；`workflowOptions` 整份透传（`verifierMode` / `maxWorkerSteps` /
+  `maxReverify` / `maxReworkRounds` / `maxCoordinatorSteps` 不再被吞）。准入规则
+  前置到面板：派生 id 撞号（含 slug 折叠）、派生 id 超 64 字符、非法 id、自环 →
+  行内备注 + 「应用」置灰 + 不触发 `options.set`。
+- **新增门禁**：`gateway/plugin/test/panel-parity.test.mjs`（10 条）用源码提取面板的
+  派生 id / 自环 / 准入函数与 `pairs.mjs` 对拍，全部 SAME；`gateway/plugin/test/panel-write.test.mjs`
+  （15 条）覆盖写路径（新鲜快照、非编辑行带过、并发改/删拒写与重新加载入口、
+  `workflowOptions` 透传、撞号/超长拦写、外来行在场时最后组合清空仍拒、新建 append、
+  429 文案正反例、冻结时钟回执时间、畸形时间戳、退化行原地修复）。
+- **视觉 42→46 张**：新增 `s-arm`（清空确认行可见）与 `s-conflict`（并发拒写 +
+  重新加载入口）两个夹具共 4 张图；P12 扩到 `role=button` 的 `.v`；新增
+  `IA-SECTIONS` / `ARM-VISIBLE` / `CONFLICT-REFUSED` 断言。
+- **修复与清理**：429 判定收窄为 `/429|once a second|每秒/i`（「at most 4 workers」
+  「too many」不再误报限速）；`fmtWhen` 加 try/catch（宿主无可用 Date 构造器或
+  时间戳畸形时只丢时间，不整块面板挂掉）；复制兜底不再往 `.t` 插 `<wbr>`；删除
+  `gateway/plugin/test/visual/tokens.mjs` 中未被引用的过期死代码
+  `base64UrlEncode` / `themeFragment`。
+- **验证**：门禁 root 304 / plugin 191 / visual 46/46 / diff-check 全绿。
+
+### 0.29.0 面板多组合管理条 + 对照 Antigravity 官方文档核对（2026-12-23）
+
+- **组合管理条**：面板顶部新增「组合」条——每个已配置组合一枚 chip（标签是派生调用
+  id 的后缀、title 是完整调用 id、选中高亮），点 chip 切换正在编辑的组合；「＋ 新建组合」
+  进入一条空组合草稿，选好协调者/工人并「应用」后追加进 options.pairs；「清空」两步确认
+  移除当前组合（只剩最后一个仍拒绝）。有未应用改动时切换/新建会提示先应用或还原，
+  不会静默丢草稿；单列台账只编辑当前选中的组合，其它组合行原样保留。
+- **对照 Antigravity 官方 Swarm 文档（学习记录）**：核对 `antigravity.google/docs/swarm`
+  与 Gemini 4 Carbon / `/swarm` 发布博文——Coordinator 不下场只派活/裁决、命名 Worker
+  各自独立上下文与公开 brief、每 2–4 个 worker 配 `@verifier`、`@monitor` 静默监控、
+  append-only 共享看板 + `@name/@all` 提及、idle 零 token 等待、per-worker 模型与独立
+  workspace、Swarm pane 的 Board / Members / Graph 三视图。核对本插件：已具备命名
+  worker、共享看板与未读提及注入、verifier 批次与 rework、per-worker `workerModel`、
+  `verifierModel`、冻结 `checks`；差距记录：monitor 看门狗、独立 workspace、实时
+  Graph 视图未做。本轮管理条沿用其「列表可分辨、状态词明示、按钮 ≥24px、无横向滚动」
+  的交互约束。
+- **验证**：门禁 root 304 / plugin 163（+4 条 panel-combos）/ visual 42/42（+ s-multi
+  浅/深两张）/ diff-check 全绿。
+
+### 0.28.0 调用 id 改为模型组合派生、多组合并存（2026-12-23）
+
+- **调用 id 由模型组合派生**：不再固定 `swarm/swarm`——每个组合的调用 id 是
+  `swarm/<模型组合短名>`，由 lead 与 worker 的模型短名以 `+` 连接（同模型只留 lead），
+  与显示名 `Swarm · …` 的后缀一致（例：`kiro/kimi-k3` + `qwenwork/flash` →
+  `swarm/kimi-k3+flash`、`Swarm · kimi-k3+flash`）；看一眼调用 id 就知道是哪组模型。
+  选项行里的 `id` 字段废弃并被忽略；旧 `swarm/swarm` 调用会收到 400
+  `swarm_mode_not_configured`，错误消息列出现有已配置的调用 id。
+- **多组合并存**：`options.pairs` 可配置多条模型组合，每条一个调用 id，各自注册为模型、
+  各自路由与引擎缓存；`strictSwarmFilter` 从「只准 `id=swarm`」放宽为「workflow 必须是
+  swarm」，同派生 id 去重（首个生效）。校验错误文案同步改为派生 id 形式。
+- **面板**：调用 id 格按当前草稿的模型组合实时显示并复制（未配置时显示 `swarm/…`）；
+  「应用」只改面板正在编辑的第一条组合，其它组合行原样保留；清空当前组合时若还有
+  其它组合则允许移除。
+- **行为验证**：多组合实测两条组合各自注册（`swarm/kimi-k3+flash` 与 `swarm/kimi-k3+deepseek-v4.1-flash`）并路由到各自引擎；旧 id `swarm` 400。门禁 root 304 / plugin 159 / visual 40/40 / diff-check 全绿。
 
 ### 0.27.1 校验收紧与 lead 退化 failover 恢复（2026-12-23）
 
