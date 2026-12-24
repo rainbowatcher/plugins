@@ -11,7 +11,7 @@
 
 **第一次用？先看下面的「新手入门」一节。**
 
-- 版本：`0.44.0`（对外名称 **Swarm（蜂群）**；仓库/包名 `magpie-swarm`、provider id
+- 版本：`0.48.0`（对外名称 **Swarm（蜂群）**；仓库/包名 `magpie-swarm`、provider id
   `swarm`、模型前缀 `swarm/*`；0.26.0 起只保留 Swarm 一个模式，Fusion 与 Advisor
   已移除；0.23.0 起配置只保存在 Magpie 的 Swarm 插件选项里，旧
   `~/.magpie-fusion/pairs.json` 与旧选项键不再读取——断代声明见下；0.27.0 起数据
@@ -53,7 +53,7 @@
 1. **安装（只需一次）**：`magpie plugin add github:lwj19959632901-alt/magpie-swarm`
 2. **登录一次**：`magpie plugin login swarm`；或在 Magpie UI 里点 Swarm → 使用「本机 Swarm（无需密钥）」。
 3. **重启 Magpie 一次**（仅首次安装需要）。
-4. **配置 Swarm**：打开 Magpie 里的 Swarm 面板（供应商编辑页）。只有一列 Swarm：选好 Coordinator（Lead 槽）与 Worker 模型（两者可以选同一个，显示 〃 表示跟随），按需调 `maxWorkers` 等选项，然后点列头的「应用」。**只有已配置且已启用的模式才会注册到模型列表。**
+4. **配置 Swarm**：打开 Magpie 里的 Swarm 面板（供应商编辑页）。只有一列 Swarm：选好 Coordinator（Lead 槽）与 Worker 模型（两者可以选同一个，显示 〃 表示跟随），按需调 `maxWorkers` 等选项，然后点列头的「应用」。**只有已配置且已启用的模式才会注册到模型列表。**verifierMode、maxWorkerSteps、maxReverify、maxReworkRounds、maxCoordinatorSteps、workerMaxTokens、verifierMaxTokens 面板无控件，要在 Magpie 原生选项 JSON 里手改，面板「应用」会原样保留。
 5. **开始调用**：在客户端（接 Magpie）的模型选择器里选 `swarm/<模型组合>`（调用 id 由面板里选好的 Coordinator/Worker 模型短名自动拼出，如 `swarm/kimi-k3+flash`，显示名 `Swarm · kimi-k3+flash`），然后像平时一样发消息；或者直接调 Magpie 的接口，`model` 字段填这个调用 id：
    - Anthropic Messages：`POST http://127.0.0.1:3425/v1/messages`
    - OpenAI Chat 兼容：`POST http://127.0.0.1:3425/v1/chat/completions`
@@ -106,7 +106,7 @@ A：只保存在 Magpie 的 Swarm 插件选项 `options.pairs` 里（0.23.0 起�
 | allowedPaths | 允许 Worker 写入/修改的路径；越界的写操作会被运行时整步拒绝，连续违规会熔断 |
 | 冻结 checks | spawn 工人时就固定下来的验收命令，Worker 改不了，验收器照此执行 |
 | 验收结果 | Verifier 给出的 `pass` / `fix` / `needs_human`（通过 / 返工 / 转人工） |
-| 路由组 | Magpie 的模型分组引用（`group/<id>`、`auto/<model>` 或组名），可以直接填进 Lead/Worker 槽；但别选包含 swarm 自身的组 |
+| 路由组 | Magpie 的模型分组引用（`group/<id>`、`auto/<model>` 或组名），可以填进 Lead/Worker 槽（裸组名不在面板下拉里——手改 `options.pairs` 录入，或在模型清单缺失/为空时经面板手填框录入）；但别选包含 swarm 自身的组 |
 
 ## Swarm 工作流（技术细节）
 
@@ -153,6 +153,13 @@ A：只保存在 Magpie 的 Swarm 插件选项 `options.pairs` 里（0.23.0 起�
   合计；Anthropic 方言仅在值有限时原样透传这两个字段，OpenAI 方言把 `cache_read_input_tokens`
   映射为 `prompt_tokens_details.cached_tokens`（cache creation 无 OpenAI 对应字段，不透传；
   `cached_tokens` 独立携带、不并入 `prompt_tokens` / `total_tokens`，调用方不要重复累加）。
+- 推理档位（0.48.0 起，适配 Magpie 0.1.7503）：调用 id 声明的 `variants` 跟随该组合 Lead 在模型
+  目录里的 `reasoning_levels`（缺省读 `supported_reasoning_levels[].effort`），Lead 条目没有档位时
+  保持 `{max:{}}`。宿主经请求头 `X-Magpie-Effort` 告知所选档位（无该头时依次读请求体
+  `reasoning_effort`、`reasoning.effort`）：`minimal`/`low`/`medium`/`high`/`xhigh`/`max` 统一为
+  thinking 开启 + `output_config.effort`，`none`/`off`/`disabled` 关闭 thinking 并去掉
+  `output_config.effort`，未知档位原样不动；归一后的档位随 lead、worker、verifier 三路出站
+  `/v1/messages` 一起发出，GLM/DeepSeek 等需要 `output_config.effort` 的供应商档位因此真正生效。
 - 步数上限暂停可续：一轮 Coordinator 达到 `maxCoordinatorSteps` 时暂停并写 `task/paused`；
   同会话的下一条用户消息会写 `task/resumed` 并继续原任务（保留 worker/验收器/冻结清单/看板/
   会话转录），不另起新任务。续跑依赖内存 session：空闲超过 `sessionTtlMs`（默认 30 分钟）被回收、
@@ -198,11 +205,21 @@ magpie plugin login swarm
 详细配置、面板与限制见
 [gateway/plugin/README.md](gateway/plugin/README.md)。
 
+已装过旧版的升级路径：重跑 `magpie plugin update magpie-swarm`（或重跑上面的
+`magpie plugin add` 命令）即可拿到新版本；各版本改动见下方「版本记录（更新日志）」。
+
 > **代码布局依赖（必读）**：`gateway/plugin` 目录**不自包含**。`index.mjs` /
 > `engine.mjs` / `routes.mjs` 用相对路径复用 `gateway/*.mjs`（含 `swarm.mjs`、
 > `tool-face.mjs`、`shared.mjs`、`path-gate.mjs` 等）与 `src/paths.mjs|state.mjs`。
 > 根 `package.json` 的 `files` 已把这些引擎文件列进包，所以从 GitHub / npm 安装后
 > 相对 import 仍然有效；`magpie plugin add <本地路径>` 则原地运行。
+
+> **有意不声明的两项（0.48.0 起言明，Magpie 0.1.7503）**：两份 `package.json` 的 `magpie` 块
+> 与 provider 注册对象都不写 `localFolder` 与 `risk`（宿主从 `magpie.providers.swarm.*` 读这两项）。
+> `localFolder: true` 表示供应商只在 Magpie 所在电脑的目录里干活，路由组会对远程 agent（来自另一台
+> 电脑或经代理）跳过它、只剩它时直接回 403（`local_folder`）；Swarm 要服务远程 agent，读写与 shell
+> 都借客户端原生工具执行，不是本机专用。`risk` 是封号风险标记，面向会封号的风险供应商，Swarm 不声明。
+> 理由注释在 `gateway/plugin/index.mjs` 的 provider 注册处（package.json 不能写注释）。
 
 ## 配置（options）
 
@@ -248,6 +265,10 @@ magpie plugin login swarm
   以 `+` 连接，两角色同模型时只留 lead；显示名 `Swarm · <同一短名>`。例：
   `kiro/kimi-k3` + `qwenwork/flash` → 调用 id `swarm/kimi-k3+flash`、显示名
   `Swarm · kimi-k3+flash`；只有已配置且已启用的组合才注册模型。
+- 模型目录（面板下拉与 Lead 窗口/档位声明的来源）由插件定时从本机 `/v1/models` 拉取，0.48.0 起
+  按 Magpie 0.1.7503 的分页契约读取：每页请求 `limit=1000`，遇 `has_more: true` 用 `after_id`
+  续翻，最多 20 页，大目录不再只保留第一页；第 20 页仍 `has_more` 时本次刷新失败、不写半截目录
+  （已有目录保留，稍后照常重试）。
 
 **用法（Swarm 面板，供应商编辑页）**：顶部「组合」条列出所有已配置组合（每枚 chip
 的标签是派生调用 id 的后缀，如 `swarm/kimi-k3+flash` 的后半段，当前编辑的那枚高亮，
@@ -394,6 +415,145 @@ Responses JSON/SSE、多段上游文本合并、工具往返、流式工具调�
 均为 0 行。
 
 ## 版本记录（更新日志）
+
+### 0.48.0 Magpie 0.1.7503 适配：/v1/models 分页续翻（每页 1000、上限 20 页）、variants 跟随 Lead 目录档位、X-Magpie-Effort 统一为 thinking + output_config.effort 并贯穿 worker/verifier/lead 出站、有意不声明 localFolder 与 risk 封号标记（2026-12-25）
+
+- **模型目录分页续翻**：`gateway/plugin/models.mjs` 的目录刷新按 Magpie 0.1.7503 的分页契约读取
+  `/v1/models`——每次请求带 `limit=1000`，响应 `has_more: true` 时以该页 `last_id`（缺省取最后一个
+  非空 `data[].id`）作 `after_id` 续翻，最多 20 页，合并成一份目录后只解析一次，超过 1000 个模型的
+  大目录不再只保留第一页；裸数组或没有 `has_more: true` 的响应仍只发一次请求。第 20 页仍
+  `has_more`、或续翻页 `data` 为空 / 取不到 id 时本次刷新失败、不写半截目录（已有 `models.js` 字节
+  不变，照常退避重试）；所有页共用一个中止信号（8 秒超时与 `close()`），多于一页时记一行「模型目录
+  已分页拉取（N 页）」日志。
+- **variants 跟随 Lead 目录档位**：目录条目的 `reasoning_levels`（缺省读
+  `supported_reasoning_levels[].effort`；去空白、保序、去重）非空时写进快照的 `reasoningLevels`，
+  注册时每个组合的 `variants` 按其 Lead 条目的档位生成（如 `{low:{},high:{},max:{}}`）；Lead 无档位、
+  查不到条目或没有快照时保持 `{max:{}}`，不借用 Worker 的档位，`AUTO_MODEL` 常量不改；无档位的
+  快照与旧形状字节一致。
+- **X-Magpie-Effort 档位端到端生效**：新增纯函数 `applyMagpieEffort`（`gateway/client-codec.mjs`，
+  不改入参），`gateway/plugin/index.mjs` 在方言归一后、交给引擎前调用。档位来源依次为请求头
+  `X-Magpie-Effort`、原始请求体 `reasoning_effort`、`reasoning.effort`（取第一个非空字符串，去空白、
+  转小写，未知词不落到后面的来源）；`minimal`/`low`/`medium`/`high`/`xhigh`/`max` 统一为 thinking
+  开启 + `output_config.effort`（thinking 已是 `enabled`/`adaptive` 时原样保留，其它值改为
+  `{type:"enabled"}`；`output_config` 其它键保留），`none`/`off`/`disabled` 关闭 thinking 并只去掉
+  `output_config.effort`，无来源或未知档位时 body 原样。`gateway/swarm.mjs` 把 `output_config` 交给
+  worker、verifier、lead 三处调用，`gateway/worker.mjs` 转给 `callLlm`，`gateway/llm.mjs` 出站
+  `/v1/messages` 只写 `output_config: {effort}`（`effort` 为非空字符串时；其它键不转发）。GLM/DeepSeek
+  等需要 `output_config.effort` 的供应商档位现在真正生效。
+- **有意不声明 localFolder 与 risk**：两份 `package.json` 的 `magpie` 块与 provider 注册对象都不写
+  这两个键，理由写成 `gateway/plugin/index.mjs` provider 注册处的注释（package.json 不能写注释）——
+  Swarm 要服务远程 agent、不是本机专用，`localFolder: true` 会让路由组对远程 agent 跳过它、只剩它时回
+  403（`local_folder`）；`risk` 封号标记面向风险供应商，Swarm 不声明。行为零变化。
+- **文档同步**：三份 README 补推理档位说明（`gateway/plugin/README.md` 新增「推理档位（variants 与
+  X-Magpie-Effort）」小节）、目录分页口径（plugin README「模型清单从哪来」）与「有意不声明的两项」说明。
+- **测试**：root 412 → 422（+10：client-dialect 32 → 40、gateway-llm 54 → 55、gateway-worker-retry
+  9 → 10）；plugin 289 → 297（+8：models 38 → 46）；网络一律假 fetch、文件一律临时目录，不起真实
+  网关；无面板视觉改动。详见 `gateway/plugin/README.md`「测试（0.48.0）」。
+- **适配基线**：四条契约依 Magpie 0.1.7482 锁定；7482→7513（上游最新 tag，最新 release 为 0.1.7504）逐项对账，/v1/models 分页、X-Magpie-Effort 与 variants、risk 封号声明、localFolder 四面插件契约零变化；真机验收跑在本机 0.1.7503 上。
+- **图标润色**：沿用原版黑底中心枢纽 + 六卫星布局与原配色，仅调比例——连线 2.5→3.2（圆角线帽）、不透明度 0.8→0.85、卫星 r4→r5、枢纽 r6→r7.5、环半径 18→19；16px 下亮点占比 4.9%→12.3%、轮辐中点亮度 0.08→0.13+，小尺寸可读性达标。
+
+### 0.47.0 面板交互收尾：目录「重试」在途反馈与双击防护、保存中「待应用」备注收起、保存中组合切换给状态行反馈、引擎初始化失败 400 文案补 [swarm] 日志指引（2026-12-25）
+
+- **面板目录「重试」加在途反馈与双击防护**：点击「重试」后按钮同步消失、改显
+  「正在重试读取模型清单…」，在途期间双击不起并行加载梯；失败复位回原 banner 与
+  按钮，成功则清单落地、banner 隐藏。
+- **保存进行中收起「待应用」备注**：列头已显示「应用中…」时，「点『应用』保存
+  这一列」的备注不再出现，不再指引用户去点一个此刻不可用的动作；保存落地后
+  「已保存」备注照常出现。
+- **保存中点组合 chip /「＋ 新建组合」给状态行反馈**：分别提示「正在保存，请
+  稍候再切换组合。」/「正在保存，请稍候再新建组合。」，不再静默吞掉点击；保存
+  落地后回执覆盖提示。
+- **引擎初始化失败 400 固定文案补「[swarm] 前缀」指引**：「请检查插件日志」改为
+  「请检查主机日志（[swarm] 前缀）」，与 500 文案口径对齐；`x-should-retry:
+  "false"` 与错误体脱敏纪律不变。
+- **测试**：root 412 不变；plugin 286 → 289（+3：panel-modes 目录重试在途与双击
+  防护、panel-write 保存中备注收起、panel-combos 保存中点击反馈）。详见
+  `gateway/plugin/README.md`「测试（0.47.0）」。
+
+### 0.46.0 可观测性与生命周期收尾：finish 与步数上限同一步耗尽不再误置暂停、返工简报不抬 boardCursor、OpenAI 方言流式取消传播到上游、熄火会话回到 TTL/LRU 回收、worker/verifier/store 三层静默分支补齐宿生日志、看板 seq 高水位与 kind 定长截断（2026-12-25）
+
+- **finish 成功与步数上限同一步耗尽不再误置暂停**：`swarm_finish` 成功落账的
+  同一同步步恰好耗尽步数上限时，finished 会话不再置 `pausedByStepLimit`、
+  不追加暂停提示、不写 `task/paused`，改发网关生成的如实收尾文案（带验证状态
+  与 finish 摘要），次轮自然开新任务；恢复路径边界不动。
+- **返工简报不再抬 boardCursor 越过评审窗口**：`postBriefBoard` 新增
+  `raiseCursor` 开关——spawn 简报默认抬、返工简报显式不抬，评审窗口内的
+  @worker/@all 提及恢复投递；coordinator 的 brief 帖不进提及流。
+- **OpenAI 方言流式 cancel() 经泵 reader 传播**：对齐 Responses 方言——客户端
+  断开/取消时取消信号真正到达上游，不再打在加锁流上白烧 token。
+- **无挂起条目的中途熄火会话回到 TTL/LRU 回收**：lead 502、宿主崩溃等留下的
+  无挂起条目会话不再被 `sessionProtected` 永久钉住（有挂起条目的会话保护不变）。
+- **激活路径 blocked 转换补齐 failWorker 同形宿生日志**：`dependency_failed` /
+  `path_overlap` 的 blocked 转换补 `swarm worker <name>: blocked (<reason>)` 同形
+  日志（`dependency_failed` 另补看板帖），回执 kind 不动。
+- **verifier 批次失败四种静默分支各补一行宿生日志**：`step_limit` / `incomplete` /
+  `report_invalid` / `interrupted`。
+- **plugin README 日志口径订正与信号地图**：「状态在哪看」宿生日志前缀订正为
+  `[swarm]`（`[swarm-plugin]` 仅是宿主无 log 挂钩时的 console 回落前缀），并补
+  lead / worker / verifier / store 四层信号地图。
+- **自报 blocked 的 worker_failures reason 固定机读值**：reason 给固定值 `"blocked"`。
+- **degraded 兜底回答的 lead usage 双通道取齐**：同时计入回合响应与 store
+  `usageByRole`。
+- **swarm_post 的 kind trim 后定长截断**：`MAX_BOARD_KIND_CHARS = 64`，补齐看板
+  截断纪律。
+- **store 层三行警告接入宿主 [swarm] 日志**：schema_version 不一致与保留清理失败
+  经 engine 透传 log 输出，无挂钩时 `console.warn` 兜底不变。
+- **看板 seq 改高水位分配**：prune 删帖后新帖 seq 不复用、对现存读者仍可见（修
+  0.45.0 `includeStaleOpen` 的交互缺陷）。
+- **测试**：root 397 → 412（+15：gateway-swarm 105 → 115、client-dialect 30 → 32、
+  gateway-store 17 → 18、gateway-swarm-store 14 → 15、gateway-plugin-engine 17 → 18；
+  扩写 dependency_failed / path_overlap 与 incomplete verifier 三处既有断言）；
+  plugin 286 不变；无面板视觉改动。详见 `gateway/plugin/README.md`「测试（0.46.0）」。
+
+### 0.45.0 健壮性与口径收尾：引擎构造失败关闭自建 SQLite store 堵漏、覆盖模型 output 预算活读目录、开放相位残留任务修剪显式 opt-in、退役排空与强制关闭各一行 debug 日志、7 个无面板 workflowOptions 键手编口径登记、两份清单 summary 镜像成文（2026-12-25）
+
+- **引擎构造失败关闭自建 store**：`gateway/plugin/engine.mjs` 把 store 创建后的整段
+  构造（loadPrompts / createMagpieCallLlm → 输出预算解析 → coordinator 装配）包进
+  try/catch——构造抛错时仅当 store 是自建（未注入 `options.store`）先 `store.close()`
+  再原样重抛，堵住此前构造失败每请求 +1 的 SQLite 句柄泄漏（db 文件被占、删不掉）；
+  注入的 store 属调用方所有，保持不关。
+- **覆盖模型的 output 预算活读目录**：`ensureEngine` 不再向引擎透传构造时的目录
+  快照，改传 `resolveOutputLimit` 活读回调（每次调用经 stat 门快照读，仅一次
+  statSync）——per-worker `workerModel` 覆盖模型的 output 预算随目录改写即生效、
+  不等引擎重建；组合自身的 worker/verifier 预算仍经 config + `engineCacheKey` 冻结
+  进引擎（目录变化照旧重建）。
+- **开放相位残留任务纳入修剪资格（显式 opt-in）**：`pruneOldTasks` 新增
+  `includeStaleOpen: true` 开关，资格集在终态之外可选加入开放相位（READY /
+  PLANNING / DIRECT / WORKER_RUNNING / REVIEWING / REWORK），方便长时间运行的宿主
+  清掉崩溃/遗弃留下的半途任务；等待相位（PAUSED 之外的 STOPPING、NEEDS_DECISION、
+  `WAITING_*` 等）仍不资格；prune-on-open 与 `maybePruneOldTasks` 两条自动路径
+  不传该参，默认行为零变化。
+- **退役排空与强制关闭可观测**：引擎退役时仍有在途请求记一行 debug「engine <id>
+  已退役，等待 N 个在途请求排空后关闭」（只在退役跃迁记一次，排空期间的重复请求
+  不刷行）；`dispose` 有界等待超时仍有在途时记「dispose: 排空等待 <drainMs>ms
+  超时，强制关闭 N 个引擎」（N 为仍 active 的引擎数）。
+- **7 个无面板 workflowOptions 键手编口径登记**：`verifierMode`、`maxWorkerSteps`、
+  `maxReverify`、`maxReworkRounds`、`maxCoordinatorSteps`、`workerMaxTokens`、
+  `verifierMaxTokens` 面板没有控件，须在 Magpie 原生选项 JSON 里手改，面板点
+  「应用」会原样保留这些已知键（已知键被校验/钳制，坏值忽略并记日志，未知键
+  忽略）——四处正文登记：插件 README 配置表后新增说明、「不要在这里手编」警告
+  开例外，README.md / README.en.md 步骤 4 各补一句。
+- **两份清单 summary 镜像成文**：`gateway/plugin/package.json` 的 magpie 块补上与
+  root 相同的 `summary`（en/zh）；skeleton 测试钉两份 summary 一致（en/zh 非空）
+  并补 root 侧 `magpie.name`「Swarm」钉点；镜像规则（name / icon / summary /
+  maxConcurrency / panels.titles / options 默认值两份一致，仅 panels.file 因包
+  布局不同与 files/exports 等打包字段例外）写进测试注释与插件 README「代码布局
+  依赖」节。
+- **不成文规则写成注释（行为零变化）**：`gateway/plugin/index.mjs` 三处——
+  `readOptionArray` 扩展规则（新增第二个选项键须同步 `readOptionsSignature`、
+  两份清单 `magpie.options` 默认值、（影响引擎行为时）`pairs.mjs`
+  `engineCacheKey`）、`readOptionsSignature` 定义处一行（漏加的键永不触发
+  重载）、`config()` 的 `...was` 覆盖顺序（name/npm/api/website 让位宿主携带
+  值，`models` 是唯一例外、必须等于启用组合）。
+- **测试**：root 395 → 397（+2：`includeStaleOpen` 开放相位资格与
+  `includePaused` 组合）；plugin 278 → 286（+8：构造失败关自建 store / 注入
+  store 不关、退役排空日志、dispose 强制关闭日志、覆盖模型预算活读、注册条目
+  limit/maxContext/modalities 接线 ×2、`provider.models()` 原地刷新）；
+  `mode-contract.test.mjs` 条数不变——两个 400 用例补 `x-should-retry: "false"`
+  与无 `retry-after` 头部断言，词表守卫新增 5 类实际 body（setup 固定文案、
+  prompt basename 文案、body 不可读 / 非 JSON / 非对象，后三类覆盖三方言）；
+  skeleton 清单用例补 summary 镜像断言、不增条数。无面板视觉改动。详见
+  `gateway/plugin/README.md`「测试（0.45.0）」。
 
 ### 0.44.0 插件可观测性补盲与文档口径收尾：快照命中下 Lead 裸名/路由组引用查无条目打一行日志、自环段补路由组成员盲点警告、配置节补「裸模型 id」枚举、面板侧裸名可达路径言明、非 ASCII 组名 slug 残骸匹配钉测试（2026-12-24）
 
