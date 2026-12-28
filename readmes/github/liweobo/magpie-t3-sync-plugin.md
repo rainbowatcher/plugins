@@ -44,6 +44,8 @@ D:\aa\tools\
 
 修改 Magpie 中 T3 Code 的模型列表后，用任意模型发一次经过同一个 Magpie Gateway 的请求。插件会在处理请求前自动调用同步脚本。并发请求会共享同一次同步运行。
 
+首次同步时，插件会为 T3 Code 的 `magpie-codex` 实例设置 `T3CODE_CODEX_LAUNCH_ARGS`，让 Codex 读取独立的模型列表 `magpie-t3-sync-codex-models.json`。从文件夹版切换过来时，插件会继续更新这份列表。Magpie 重新生成 `magpie-codex-models.json` 时，Codex 仍能读取上次同步的模型和分组。
+
 使用插件时，保持手动常驻同步器处于停止状态。如果它正在运行，可以用下面的 `stop` 命令停止。
 
 ## 启停插件
