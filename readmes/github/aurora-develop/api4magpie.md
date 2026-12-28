@@ -14,6 +14,16 @@ Windows 用户也可解压发布页的 ZIP，在插件目录运行 `.\install.ps
 
 在 Magpie 的模型选择器中选择 `duck2api/gpt-5.4-mini` 或 `aurora/auto`。Duck2API 自动读取实时模型列表，Aurora 本机模式使用访客聊天模型 `auto`。Duck2API 的服务商编辑页提供「默认启用 Duck.ai 联网搜索」开关。
 
+## 在 Magpie 导入 GPT API Key
+
+在服务商中搜索「OpenAI API · GPT」（openai-api）。选择「添加 OpenAI API Key」，在密码框粘贴一条密钥。批量添加时，选择「从文件导入账号」，粘贴多行文本或选择 TXT、JSON 文件。
+
+- TXT 每行一个密钥，跳过空行和以 # 开头的注释。
+- JSON 支持字符串数组和包含 api_key、apiKey 或 key 字段的对象数组。
+- 每批最多 100 项。导入时检查格式并去重，保存后通过 api.openai.com 获取可用模型。
+
+这个入口使用 [OpenAI API Key](https://platform.openai.com/api-keys)。在模型选择器中选择 openai-api/ 开头的模型，使用该账号。
+
 ## 验证聊天
 
     magpie provider test duck2api gpt-5.4-mini

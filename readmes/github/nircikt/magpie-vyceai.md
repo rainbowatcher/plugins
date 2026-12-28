@@ -30,33 +30,46 @@ magpie provider on vyceai
 
 或用插件面板添加 `github:nircikt/magpie-vyceai`。
 
+登录默认走「自动读取 Chrome 登录」，需要一次性装本机 bridge（见下节），不装就只能手动填 API key。
+
+
 ## 登录
 
-`magpie plugin login vyceai` 依次输入：
+只有两种，默认就是全自动：
 
-1. **API key**（必填）：vyceai 控制台 › API keys，形如 `sk-vyce-…`（明文只显示一次）。
-2. **控制台 Cookie**（可选）：F12 › Application › Cookies › `vyceai.com`，复制 `vyce_session` 的值，或整条 Cookie 头；留空或填 `-` 跳过。只影响额度卡片，对话不受影响。
+| 方式 | 需要关浏览器 | 需要手动输入 | 说明 |
+|---|---|---|---|
+| **① 自动：读取 Chrome 登录状态** | 不用 | 不用 | 默认方式。插件经本机 bridge 从 Chrome 扩展取 `vyceai.com` 的登录 Cookie，校验后自动建 Key |
+| ② Vyce AI API key | – | 要 | 兜底：手动填一把 key（可选填控制台 Cookie 显示额度） |
 
-只填 key 也能正常 chat；不填 Cookie 时卡片显示「未绑定控制台 Cookie」。
+打开插件、需要登录时点第一项「自动：读取 Chrome 登录状态」即可，没有任何输入框；命令行等价于：
 
-### 读取本机浏览器登录（自动建 API Key）
+```sh
+magpie plugin login vyceai 1
+```
 
-浏览器里已经登录过 `vyceai.com` 时选这一项：插件会直接读取本机 Chrome / Edge / Brave / Chromium 里已登录的 vyceai 会话（`vyce_session`），自动创建 API Key。
+### 自动登录怎么工作
 
-**需要先完全退出浏览器**（含后台/托盘进程）：
+1. 插件找本机 cookie bridge daemon（`%LOCALAPPDATA%\MagpieCookieBridge\daemon\bridge.mjs`，或 `MAGPIE_COOKIE_BRIDGE_DAEMON`），没在跑就自己拉起，不弹窗；
+2. 经装在你 Chrome 里的 **Magpie Cookie Bridge** 扩展，用 `chrome.cookies` 读出 `vyceai.com` 的登录 Cookie（`vyce_session` / `vyce_did`）；
+3. `GET /api/me` 校验会话；Key 先查本机缓存（`%LOCALAPPDATA%\magpie-vyceai\vyceai-keys.json`），命中且仍有效就直接复用 —— **同一个账号不会重复建 Key**；只有没有缓存或缓存的 Key 已失效（401/403）才 `POST /api/keys` 建一把，并写回缓存。
 
-1. 先检测浏览器是否在运行；在运行就直接报错提示“请先完全退出”，且绝不会自己 kill 浏览器。
-2. 浏览器退出后，在同一个 user-data-dir 上临时起一个无头实例（随机端口、`--headless=new`），用 CDP 读出该 profile 的 cookie。不复制 profile、不动日常浏览器数据；因为 Chrome/Edge 159 的 cookie 是 App-Bound Encryption，复制到别处会解不开。
-3. 用通过校验的 `vyce_session` 调 `GET /api/me`，`user` 非空才算命中；命中后调 `POST /api/keys` 建一把名为 `magpie-vyceai` 的 Key。
-4. 收尾用 CDP `Browser.close` 关掉临时无头实例；超时未退时才按插件自己 spawn 的 PID 兜底结束。
+Chrome 127+ 的 cookie 是 App-Bound Encryption（v20）：从磁盘读 profile 会被加密挡住，但扩展走浏览器内部 API，不受影响 —— 所以**不用关浏览器、不用复制 cookie**。
 
-未命中时会把每个浏览器/profile 的原因（“正在运行”“没有 vyceai 登录”“会话已失效”“读取失败”）拼进报错，方便判断卡在哪一步。
+同一账号再次登录（或先登出再登录）只会更新那一条账号记录、复用同一把 Key，不会在 magpie 里堆账号，也不会在站点上堆 Key。
 
-浏览器没有登录过 vyceai、或当前环境取不到浏览器进程状态时，改用下面的「粘贴控制台 Cookie」。
+### 一次性前提：装 bridge
 
-### 粘贴控制台 Cookie（自动建 Key）
+```sh
+npm i -D github:nircikt/magpie-cookie-bridge
+pwsh -File node_modules/magpie-cookie-bridge/scripts/install.ps1   # 复制扩展 + daemon 运行时
+```
 
-粘贴 `vyceai.com` 的 `vyce_session`（或整条 Cookie 头），插件校验 `/api/me` 通过后同样自动建 Key；Cookie 无效会直接报错，不会留下半截凭据。
+然后在 `chrome://extensions` 里「加载已解压的扩展程序」选它提示的目录（Chrome 139+ 不允许程序静默装扩展，这一步必须人工点一次）。之后 Chrome 保持运行、扩展保持启用，插件就一直能自动读。
+
+没装 bridge 时点「自动」会直接报可照做的提示（缺 daemon / 扩展没连上 / Chrome 里没登录）；这时可以先用方式②手填 API key。
+
+Bridge 仓库：<https://github.com/nircikt/magpie-cookie-bridge>。
 
 ## 站点实测参数（2026-12-28）
 
@@ -80,7 +93,7 @@ node --test tests/*.test.mjs
 ## 已知限制
 
 - 站点没有 Claude 模型，Anthropic 协议入口会映射到站点实际提供的模型。
-- 额度卡片依赖会话 Cookie（App-Bound 保护，需手动从浏览器复制），Cookie 过期需重新粘贴。
+- 额度卡片依赖会话 Cookie：默认由自动登录那条路取；只填 API key、没装 bridge 时额度卡会退回「未登录」提示，对话不受影响。
 - 20 RPM / 4 并发是站点账号级硬限制，高并发 agent 需自行控制节奏；插件不绕过该限制。
 - 站点历史上有整站停服与模型 `paused` 机制，不适合作为唯一上游。
 
