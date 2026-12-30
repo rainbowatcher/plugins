@@ -67,9 +67,9 @@ defaults to the consumer substrate tenant shown above. `cookies` is optional:
 a jar of long-lived login cookies (`name: {value, domain, path}`; an array of
 `{name, value, domain, path}` is also accepted) captured from the browser
 sign-in. When Microsoft rejects the refresh token with an expired-grant error
-(`AADSTS70000`), the plugin retries sign-in silently with those cookies
-(`prompt=none` authorize + PKCE) and mints new tokens without an OTP code; the
-cookies are preserved in the returned `key` bundle.
+(`AADSTS70000`), the plugin retries sign-in silently with those cookies and
+mints new tokens without an OTP code; the cookies are preserved in the returned
+`key` bundle.
 
 Import the bundle through the `m365-copilot` sign-in method. magpie stores the
 exchange result as an OAuth record and renews it before expiry:
@@ -280,6 +280,22 @@ Pin a request to one account:
 Check which account served a request with `magpie usage --csv` or
 `GET /v1/magpie/quotas`.
 
+## Onboarding accounts
+
+The tracked probe tools mint sign-in bundles browserlessly through the Oracle
+outlook pool:
+
+- `probe/copilot_login.py` — single-account login with the OTP read by
+  `probe/sidecar_code.py`; takes a lease JSON from the Oracle outlook pool.
+- `probe/batch_login.py --count N --workers 4` — leases pool mailboxes, logs
+  in, broker-exchanges, and saves `records.jsonl` with login cookies.
+  `--import` merges those records into magpie's `plugin-auth.json` under
+  `flock`.
+
+The probes route through a SOCKS tunnel to memoh-ws, created with
+`ssh -fN -D 127.0.0.1:18081 -M -S /tmp/memoh_socks.sock user@memoh-ws`.
+`M365_PROXY` defaults to `socks5h://127.0.0.1:18081`.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -292,26 +308,6 @@ Check which account served a request with `magpie usage --csv` or
 ```sh
 bun test
 ```
-
-The suite has 29 offline tests. They use a fake `fetch` and WebSocket and cover
-credential parsing, prompt flattening, image resolution, request and URL
-building, the streaming answer accumulator, error mapping, model metadata and
-tone mapping, OAuth-refresh renewal, a stale 401 left for magpie to renew, SSE
-streaming, and usage windows.
-
-### Files
-
-| Path | Purpose |
-| --- | --- |
-| `index.mjs` | Magpie plugin hooks: config, provider models, auth, OpenAI response shaping |
-| `src/api.mjs` | Token exchange, `UploadFile`, SignalR chat, usage |
-| `src/creds.mjs` | Auth bundle parsing and formatting |
-| `src/prompt.mjs` | OpenAI messages to Copilot prompt and image attachments |
-| `src/models.mjs` | Model rows and tone mapping |
-| `tests/plugin.test.mjs` | Offline tests |
-| `GLOSSARY.md` | Protocol and plugin terms |
-| `docs/adr/0001-stateless-transcript-and-image-upload.md` | Transcript and image pipeline decisions |
-| `docs/adr/0002-magpie-managed-oauth-renewal.md` | Host-managed OAuth renewal decision |
 
 ## License
 
