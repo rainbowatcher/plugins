@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Magpie gateway: **self-service gateway keys (Email OTP & Feishu/Lark OAuth v3 PKCE)**, **built-in model/quota/health overview**, **model degradation email alert subscriptions**, and **scheduled fingerprint checks** — with **zero external npm dependencies** (runs natively on Bun and Node.js ≥ 22.5).
+An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Magpie gateway: **self-service gateway keys (Email OTP & Feishu/Lark OAuth PKCE)**, **built-in model/quota/health overview**, **model degradation email alert subscriptions**, and **scheduled fingerprint checks** — with **zero external npm dependencies** (runs natively on Bun and Node.js ≥ 22.5).
 
 ## Features
 
@@ -11,7 +11,7 @@ An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Mag
   - **Public Member Portal (`127.0.0.1:3497`, prefix `/_register`)**: Exposed behind Caddy / Nginx for team members. Admin routes are never mounted on this port.
 - **Unified Identity, External Approval & 1:N Multi-Key Management**
   - **Email OTP (Zero-Dependency SMTP)**: Built-in SMTPS (465) and STARTTLS (587) client supporting `AUTH PLAIN` / `AUTH LOGIN`, built-in test email sender, strict domain allowlist, `+` alias blocking, and per-email / per-IP rate limits.
-  - **Feishu / Lark OAuth v3 + PKCE (`S256`)**: Supports `state` cookie binding, enterprise email & tenant ID (`allowedTenantKeys`) verification, and one-click offboarding sync that disables **all** keys owned by resigned or frozen members.
+  - **Feishu / Lark OAuth + PKCE (`S256`)**: Supports `state` cookie binding, enterprise email & tenant ID (`allowedTenantKeys`) verification, and one-click offboarding sync that disables **all** keys owned by resigned or frozen members. Tokens are exchanged at the v2 endpoint, because v3 rejects correct PKCE verifiers with error 20049. Failed sign-ins are written to the audit log.
   - **External Email Approval Mode**: Internal domains and Feishu tenant members auto-pass, while external emails verify OTP and queue for manual admin approval with explicit Key Group and quota assignment.
   - **1:N Multi-Key Quotas**: Configure a global default key quota plus per-member overrides; members can self-issue labeled keys (e.g. `alice-work`, `alice-ci`) and rotate each key independently; admins can bind existing legacy gateway keys under a member.
 - **Native Magpie Key Groups Integration**
