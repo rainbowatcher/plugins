@@ -11,7 +11,7 @@
 
 **腾讯云 [OrcaTerm（遨驰终端）](https://orcaterm.com/) AI 反代插件**：微信扫码登录，把 OrcaTerm 自带的 AI 积分接进 **Magpie**，在各种客户端里使用 DeepSeek、GLM、Kimi、MiniMax 和混元
 
-> 目前还没有用真实账号完整验证，只通过了本地模拟测试
+> 已用真实账号测过 DeepSeek-V4.1-Flash、DeepSeek-V4-Pro 和 MiniMax-M4 的对话与工具调用，其余模型只通过了本地模拟测试
 
 ## 怎么用（3 步）
 
@@ -45,10 +45,12 @@
 - 用量页显示积分用了多少、还剩多少，与 OrcaTerm 官网同一个来源
 - 自动限速：每个账号每分钟最多 10 次，被限流后自动暂停一会儿
 - 额度用完、登录失效时返回正确的错误，Magpie 可以自动换账号
+- 支持工具调用：编程助手和 Hermes 这类软件可以通过它读写文件、执行命令。工具在你自己的软件里运行，要不要先问你也由那个软件决定
 
 ## 限制
 
-- **不支持工具调用**：只能聊天问答，不能让编程助手通过它读写文件或执行命令
+- **工具调用一次一个，步子偏慢**：OrcaTerm 没有标准的工具接口，插件把工具清单写进提示词，再把模型的回答转成标准格式。模型偶尔会叫错工具，插件会自动纠正，最多重来两次，每次都会扣积分
+- **写长文件比较慢**：模型常常先在思考里把文件写一遍，再正式写一遍，要等一到几分钟。把长文件拆成几次写会好一些
 - **回答不是逐字蹦出来的**：插件等 OrcaTerm 答完再一次性显示，长回答要多等一会儿
 - 单次输出按最多 8096 tokens 声明
 - 对话超过模型的最大输入（Hy3 为 192K，Hy4 和 Hy4.1-flash 为 960K，其余 1M）时，会丢掉最早的内容
@@ -74,13 +76,13 @@
 
 ## English
 
-An **unofficial reverse proxy plugin for Tencent Cloud [OrcaTerm](https://orcaterm.com/)**. Use its built-in AI credits in **Magpie** with DeepSeek, GLM, Kimi, MiniMax and Hunyuan models. It has only been tested against local mocks, not yet with a real account.
+An **unofficial reverse proxy plugin for Tencent Cloud [OrcaTerm](https://orcaterm.com/)**. Use its built-in AI credits in **Magpie** with DeepSeek, GLM, Kimi, MiniMax and Hunyuan models. Chat and tool calls were tested with a real account on DeepSeek-V4.1-Flash, DeepSeek-V4-Pro and MiniMax-M4; the other models have only been tested against local mocks.
 
 1. **Install**: `magpie plugin add orcaterm-bridge`
 2. **Sign in**: `magpie plugin login orcaterm-bridge`, then scan the QR code with WeChat.
 3. **Pick a model**: any `orcaterm-bridge/…` model. The credit rate is shown in each name. Context is 1M tokens for every model except Hy3 (256K), as listed by Tencent Cloud.
 
-Automatic renewal, a credit card, image input on some models and per-account rate limiting are included. **Tool calls are not supported**, so coding agents cannot edit files through it, and each answer is delivered in one piece once it is complete. Pasting the `uin` + `skey` cookie also works, but it grants access to your whole Tencent Cloud console, so prefer the QR code. It relies on a private API and may break or put your account at risk.
+Automatic renewal, a credit card, image input on some models and per-account rate limiting are included. Tool calls work, one per step: the tool list goes into the prompt and the reply is converted to standard `tool_calls`, which your own client runs. Each answer is delivered in one piece once it is complete, so writing a long file can take a few minutes. Pasting the `uin` + `skey` cookie also works, but it grants access to your whole Tencent Cloud console, so prefer the QR code. It relies on a private API and may break or put your account at risk.
 
 ## Author
 
@@ -93,4 +95,4 @@ Made with ❤️ by **DaBin**. Questions, bug reports and ideas are welcome. Say
 
 ## License
 
-[MIT](LICENSE)。代码主体来自 [magpie-orcaterm](https://github.com/nircikt/magpie-orcaterm)（MIT，Copyright (c) 2026 cat-clash），在此基础上修改
+[MIT](LICENSE)。代码主体来自 [magpie-orcaterm](https://github.com/nircikt/magpie-orcaterm)（MIT，Copyright (c) 2026 cat-clash），在此基础上修改。工具调用的做法参考了 [orcaterm-model-proxy](https://github.com/lyp0709/orcaterm-model-proxy)（MIT）
