@@ -31,11 +31,11 @@ magpie plugin add ./
 
 如果没有看到模型，请检查密钥所属组织的模型权限。遇到 `401` 时请核对密钥，遇到 `429` 时请等待限流解除后重试。
 
-## 切换协议
+## 选择模型协议
 
-在 Magpie 的「供应商 → Adaption Labs → 模型设置」中，选中支持双协议的托管模型，选择 **OpenAI**（Chat Completions）或 **Responses**，然后回到供应商编辑页保存。也可以右键模型，从「协议」菜单选择。Base URL 旁的协议按钮只在自定义供应商的编辑器中显示。保留「自动」时，Magpie 可沿用客户端请求使用的协议，转换请求时优先使用模型声明的 Responses。详见 [Magpie 插件协议说明](https://github.com/yetone/magpie/blob/main/docs/subsystems/provider-plugins.md#request-paths)。
+协议选择使用 Magpie 原生功能。在供应商编辑页点击「模型设置」，为模型选择它支持的接口或「自动」，然后保存。协议切换、请求转换和保存都由 Magpie 宿主处理；插件只按插件开发文档通过 `api.npm` 和 `also` 声明模型支持的协议，不提供额外切换控件。具体控件与行为见 Magpie 的[模型 API 设置说明](https://github.com/yetone/magpie/blob/main/docs/reference.md#the-api-a-model-is-asked-on)。
 
-命令行也可以用 Magpie 自带的模型设置切换，例如：
+命令行也使用 Magpie 自带的模型设置：
 
 ```sh
 magpie model api adaptionlabs/glm-5.3-flash chat
