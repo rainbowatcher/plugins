@@ -80,13 +80,15 @@ magpie plugin add .
 
 magpie 会把它当本地社区插件（page + service，默认端口 3482），重启 host 后加载。在 magpie 的 Library（插件）里打开「bili 接入守卫」页面即可。
 
-也可以直接从 GitHub 安装（需先推送到仓库并打 tag / 发布到 npm 后，按 magpie 的社区插件规则）：
+也可以直接从 GitHub 或 npm 安装：
 
 ```sh
 magpie plugin add github:58fly/magpie-plugin-bili
+# 或从 npm 安装
+magpie plugin add npm:magpie-plugin-bili
 ```
 
-> 本仓库尚未发布正式版本（release / npm），`github:` 安装仅在仓库推送并具备可安装版本后可用。
+当前版本：`0.1.0`（GitHub Release [v0.1.0](https://github.com/58fly/magpie-plugin-bili/releases/tag/v0.1.0)，npm [magpie-plugin-bili@0.1.0](https://www.npmjs.com/package/magpie-plugin-bili)）。
 
 ## 配置
 

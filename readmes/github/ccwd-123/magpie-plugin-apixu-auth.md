@@ -1,6 +1,6 @@
 # magpie-apixu-auth
 
-> Magpie 插件（OpenCode provider plugin）：把 **API福利站（apixu.online）** 账号接进 [Magpie](https://usemagpie.ai)，用账号里的模型额度、看余额与签到进度、每个北京日自动签到。
+> Magpie 插件（OpenCode provider plugin）：把 **API福利站（apixu.online）** 账号接进 [Magpie](https://usemagpie.ai)，用账号里的模型额度、看余额与签到进度、每个北京日自动签到，并在每晚 20:00 自动抽奖。
 
 ## 功能
 
@@ -10,6 +10,7 @@
 | 模型对话 | `https://apixu.online/v1`（OpenAI 兼容） | 用账号的 API Key（`sk-…`）动态拉 `/v1/models` 并转发对话 |
 | 余额 / 签到进度 | `GET /checkin/api/status`、`GET /api/v1/auth/me` | 额度卡片显示 `$余额` 与「每日签到 今日已签到 +$3.00 · 连续 1 天 · 明日 +$6.00」 |
 | 每日自动签到 | `GET /checkin/api/status` → `POST /checkin/api/claim` | 已签到直接返回「今日已签到」；未签到才领取，成功后记下金额与连签天数 |
+| 每晚 20:00 自动抽奖 | `GET /lottery/api/status` → 先跑一次 `POST /v1/chat/completions`（`gpt-4o`，`max_tokens:1`）→ `POST /lottery/api/draw` | 每天 1 次，开抽前先跑一次真实模型调用满足「近 3 天有成功调用」条件；奖品由站点直接入账余额，不在 Magpie 用量卡片额外显示结果 |
 | 自动续期 | `POST /api/v1/auth/refresh` | 有 `refresh_token` 的账号到期前 1 小时自动换新（令牌轮换并保存） |
 | 自动管理 API Key | `GET/POST /api/v1/keys`、`GET /api/v1/groups/available` | 优先复用账号下名为 `Magpie` 的可用密钥；没有才新建一把 `Magpie` 并绑定倍率最高的分组（当前为 `15 gpt稳定版 0.097x`） |
 
@@ -73,6 +74,15 @@ magpie provider test apixu    # 用当前登录的账号实际发一条 chat 测
 - 确认 Magpie 里 **API福利站 → 每日签到** 开关是打开的（`~/.config/magpie/settings.json` 里 `pluginCheckins.apixu` 应为 `true`）。
 - 实测站点签到接口：已签到时 `POST /checkin/api/claim` 返回 HTTP 409「今天已经签到过了，明天再来」，插件会识别为已完成。
 
+### 3.1 每晚 20:00 自动抽奖
+
+- 抽奖复用 Magpie 的每日签到调度（`auth.checkin`），每个账号独立抽：**先查 `/lottery/api/status`**。
+- 20:00 前（`opened=false`）：本次不抽，插件把下次检查时间 `until` 设为北京时间当天 **20:00:30**，到点 Magpie 会再次调用 `checkin`。
+- 20:00 后且 `drawn=false`：每次抽奖前先发一条真实模型调用 `POST /v1/chat/completions`（模型 `gpt-4o`、`max_tokens:1`），成功后再 `POST /lottery/api/draw`；奖品由站点直接加到账号余额。
+- 当天已抽过（`drawn=true`）直接跳过，不会重复抽，也不会再额外跑模型调用。
+- 抽奖与签到相互独立：即使签到处于维护/失败状态，抽奖仍会执行；抽奖结果不写进 Magpie 的用量/签到卡片，只体现在账号余额里。
+- 需要 Magpie 里 **API福利站 → 每日签到** 开关保持打开（`pluginCheckins.apixu=true`）；Magpie 关闭期间到点的，会在下次启动后补抽当天那一次。
+
 ### 4. 备用登录方式：粘贴 API Key + 访问令牌
 
 不想用浏览器登录时可用（**不自动续期**，令牌约 24 小时过期）：
@@ -113,7 +123,7 @@ magpie plugin list                       # 查看插件列表
 
 ```
 magpie-apixu-auth/
-├─ index.mjs       # 插件本体：供应商配置、登录方法、模型、用量、签到、续期、密钥管理
+├─ index.mjs       # 插件本体：供应商配置、登录方法、模型、用量、签到、每晚抽奖、续期、密钥管理
 ├─ browser.mjs     # 浏览器网页登录：临时配置启动浏览器 + CDP 读取 localStorage
 ├─ package.json    # magpie 插件元数据（名称、图标、简介）
 ├─ README.md
