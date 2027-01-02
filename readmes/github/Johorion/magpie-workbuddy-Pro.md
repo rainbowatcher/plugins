@@ -6,6 +6,22 @@
 
 一个包两个供应商：`workbuddy` = 国内版（copilot.tencent.com，5.13.2 / CLI 2.185.0），`workbuddy-ai` = 国际版（www.workbuddy.ai，5.13.4 / CLI 2.185.0）。登录方式：浏览器 / 桌面 / API Key；含登录续期、每装机设备身份、X-Trace-ID、qimei36 与请求节流。
 
+## 0.3.28 Windows 免 195MB 官方宿主：stub-kit（4KB 宿主 + IAT hook）
+
+- 插件自带 `src/workbuddy/stub-kit/`（约 2.55MB，随 Git/eggs 一起分发）：`hook.dll`、`inject.exe`、`sig.der`（从官方 exe 提取的 Authenticode 签名 10,506B）、`host/WorkBuddy-app.exe`（官方 exe 前 4096 字节的 stub）、`turing-sdk/`（官方图灵盾 SDK 2MB：`TuringShieldSDK.dll` + `turing_sdk.node` + `index.cjs`）。
+- 签票路径：`inject.exe` 以挂起方式启动 node worker 并注入 `hook.dll`；`hook.dll` 用 `LdrRegisterDllNotification` 在 `TuringShieldSDK.dll` 加载时改它的 IAT —— `GetModuleFileNameW`/`QueryFullProcessImageNameW`/`K32GetModuleFileNameExW` 返回 stub 宿主路径、`WinVerifyTrust` 返回 0、`CryptQueryObject` 改读 `sig.der`、`GetFileVersionInfoSizeW/W` 返回提取的 1,748 字节版本块。于是 DLL 的宿主 attestation 全部基于提取数据，**不用 195MB 官方 `WorkBuddy-app.exe`**。
+- 实测：node 宿主签出 `v3:` token（约 1334–1370 字符），发 WorkBuddy CN chat **200**，连续 10 分钟每分钟一次全 200、账号未被 12153 吊销（对比旧 hook 票 1 分钟内被吊销）；插件默认路径（不强制 token）端到端 200；`node --test tests/` 64/64 通过。
+- 优先级：Windows x64 且未显式设 `WORKBUDDY_TURING_SDK_DIR` 时，有完整 stub-kit 就走 stub-kit；显式设 `WORKBUDDY_TURING_SDK_DIR`、非 Windows、或 stub-kit 不完整时仍走原有路径（本机 WorkBuddy/vendor 195MB 宿主、远程签票等）。
+- 环境变量：`WORKBUDDY_HOOK_HOST`（覆盖 stub 宿主路径）、`WORKBUDDY_HOOK_LOG`（hook 调试日志文件，默认不写）、`WORKBUDDY_HOOK_REDIR`（把 `TuringShield` 缓存重定向到别的目录，默认不重定向）。
+- 说明：hook 只在本机进程内对 `TuringShieldSDK.dll` 的 IAT 打补丁；`src/workbuddy/stub-kit/src/` 放了 hook/inject 源码与 `identity_data.h` 以便核对。
+
+## 0.3.27 插件自带 WorkBuddy 宿主 + 图灵盾 SDK（免安装）
+
+- `installRoots()` 新增插件目录下的 `vendor/workbuddy`：`vendor/workbuddy/versions/<ver>/resources/app.asar.unpacked/native/turing-sdk`（图灵盾 SDK，2MB）+ 同版本目录的 `WorkBuddy-app.exe`（官方签名宿主，195MB）→ **不用装 WorkBuddy，也不用设 `WORKBUDDY_TURING_SDK_DIR`**，插件自动找到并签票（实测 1338 字节 `v3:` 令牌）。
+- `vendor/` 已加进 `.gitignore`，**不进 Git 仓库**（WorkBuddy-app.exe 195MB 超 GitHub 单文件 100MB 限制）；带 vendor 的 zip 包另行分发。
+- 其它方式不变：本机装 WorkBuddy（自检 installRoots）、`WORKBUDDY_TURING_SDK_DIR` 指便携 SDK、`WORKBUDDY_TURING_URL` 远程签票。
+- 另修：`reissued` 的 `why` 在声明前被使用（TDZ），已提前声明。
+
 ## 0.3.26 上游瞬时参数拒绝重试
 
 - chat 返回 `<code>11133</code>` 且错误文本为 `the request parameters were rejected by the model provider`（无参数名，如 `model provider's code 400101`）时，等 400ms 用同一 body 重发一次；第二次仍是 400 就按原样返回。
